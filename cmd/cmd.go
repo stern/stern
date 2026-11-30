@@ -796,7 +796,11 @@ func encodeExtJSON(v any, pretty bool) (string, error) {
 // color codes render in the terminal. It walks escape sequences in pairs, so
 // an escaped backslash followed by the text "u001b" is left as it is.
 func restoreESC(s string) string {
+	if !strings.Contains(s, `\u001b`) {
+		return s
+	}
 	var b strings.Builder
+	b.Grow(len(s))
 	for i := 0; i < len(s); i++ {
 		if s[i] != '\\' || i+1 == len(s) {
 			b.WriteByte(s[i])
