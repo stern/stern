@@ -845,10 +845,10 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 func TestOptionsGenerateTemplateFileHomeDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	// go-homedir caches the home directory after the first lookup.
-	orig := homedir.DisableCache
-	homedir.DisableCache = true
-	defer func() { homedir.DisableCache = orig }()
+	// go-homedir caches the home directory after the first lookup, so clear
+	// the cache now and again when the test ends.
+	homedir.Reset()
+	t.Cleanup(homedir.Reset)
 
 	if err := os.WriteFile(filepath.Join(home, "stern.tpl"), []byte("home template"), 0o600); err != nil {
 		t.Fatal(err)
