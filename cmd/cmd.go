@@ -174,6 +174,11 @@ func (o *options) Validate() error {
 	if o.selector != "" && o.resource != "" {
 		return errors.New("--selector and the <resource>/<name> query cannot be set at the same time")
 	}
+	// The log API takes sinceSeconds in whole seconds and rejects values
+	// below 1, which makes every tail fail and retry forever.
+	if !o.stdin && o.since < time.Second {
+		return errors.New("--since must be at least 1s")
+	}
 	if o.noFollow && o.tail == 0 {
 		return errors.New("--no-follow cannot be used with --tail=0")
 	}

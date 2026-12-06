@@ -225,6 +225,61 @@ func TestOptionsValidate(t *testing.T) {
 			"--condition is currently only supported with --tail=0 or --no-follow",
 		},
 		{
+			"Specify --since=0s",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = 0
+
+				return o
+			}(),
+			"--since must be at least 1s",
+		},
+		{
+			"Specify --since shorter than a second",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = 500 * time.Millisecond
+
+				return o
+			}(),
+			"--since must be at least 1s",
+		},
+		{
+			"Specify negative --since",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = -time.Hour
+
+				return o
+			}(),
+			"--since must be at least 1s",
+		},
+		{
+			"Specify --since=1s",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = time.Second
+
+				return o
+			}(),
+			"",
+		},
+		{
+			"Specify --since=0s with --stdin",
+			func() *options {
+				o := NewOptions(streams)
+				o.stdin = true
+				o.since = 0
+
+				return o
+			}(),
+			"",
+		},
+		{
 			"Use prompt",
 			func() *options {
 				o := NewOptions(streams)
