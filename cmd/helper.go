@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -81,7 +82,11 @@ func expandHomeDir(path string) (string, error) {
 
 	dir, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		u, uerr := user.Current()
+		if uerr != nil || u.HomeDir == "" {
+			return "", err
+		}
+		dir = u.HomeDir
 	}
 
 	return filepath.Join(dir, path[1:]), nil

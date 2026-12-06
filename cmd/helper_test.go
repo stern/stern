@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"os/user"
 	"path/filepath"
 	"testing"
 	"time"
@@ -105,5 +106,24 @@ func TestExpandHomeDir(t *testing.T) {
 				t.Errorf("expected %q, but got %q", tt.want, got)
 			}
 		})
+	}
+}
+
+func TestExpandHomeDirFallback(t *testing.T) {
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Skip("user.Current() unavailable")
+	}
+
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+
+	got, err := expandHomeDir("~/.config/stern/config.yaml")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := filepath.Join(u.HomeDir, ".config/stern/config.yaml")
+	if got != want {
+		t.Errorf("expected %q, but got %q", want, got)
 	}
 }
