@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
+	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -64,4 +68,26 @@ func parseUnixTimeNanoString(num string) (time.Time, bool) {
 		nsec = -nsec
 	}
 	return time.Unix(sec, nsec), true
+}
+
+// expandHomeDir expands a leading "~" in path to the current user's home directory.
+func expandHomeDir(path string) (string, error) {
+	if len(path) == 0 || path[0] != '~' {
+		return path, nil
+	}
+
+	if len(path) > 1 && path[1] != '/' && path[1] != '\\' {
+		return "", errors.New("cannot expand user-specific home dir")
+	}
+
+	dir, err := os.UserHomeDir()
+	if err != nil {
+		u, uerr := user.Current()
+		if uerr != nil || u.HomeDir == "" {
+			return "", err
+		}
+		dir = u.HomeDir
+	}
+
+	return filepath.Join(dir, path[1:]), nil
 }

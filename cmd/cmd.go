@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/fatih/color"
-	"github.com/mitchellh/go-homedir"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -408,7 +407,7 @@ func (o *options) overrideFlagSetDefaultFromConfig(fs *pflag.FlagSet) error {
 		o.configFilePath = envVar
 	}
 
-	expanded, err := homedir.Expand(o.configFilePath)
+	expanded, err := expandHomeDir(o.configFilePath)
 	if err != nil {
 		return err
 	}
@@ -552,7 +551,7 @@ func (o *options) outputHiddenOptions() {
 func (o *options) generateTemplate() (*template.Template, error) {
 	t := o.template
 	if o.templateFile != "" {
-		path, err := homedir.Expand(o.templateFile)
+		path, err := expandHomeDir(o.templateFile)
 		if err != nil {
 			return nil, err
 		}

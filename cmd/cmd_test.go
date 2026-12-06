@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/fatih/color"
-	"github.com/mitchellh/go-homedir"
 	"github.com/spf13/pflag"
 	"github.com/stern/stern/stern"
 	"k8s.io/apimachinery/pkg/fields"
@@ -968,10 +967,7 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 func TestOptionsGenerateTemplateFileHomeDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	// go-homedir caches the home directory after the first lookup, so clear
-	// the cache now and again when the test ends.
-	homedir.Reset()
-	t.Cleanup(homedir.Reset)
+	t.Setenv("USERPROFILE", home)
 
 	if err := os.WriteFile(filepath.Join(home, "stern.tpl"), []byte("home template"), 0o600); err != nil {
 		t.Fatal(err)
