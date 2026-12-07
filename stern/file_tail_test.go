@@ -166,3 +166,36 @@ func TestSplitLogLineIfTimestamped(t *testing.T) {
 		}
 	}
 }
+
+func TestConsumeFileTailContext(t *testing.T) {
+	logLines := `2026-08-20T10:00:00.000000001Z INFO line 1
+2026-08-20T10:00:01.000000001Z DEBUG skip
+2026-08-20T10:00:02.000000001Z ERROR boom
+2026-08-20T10:00:03.000000001Z INFO line 4
+2026-08-20T10:00:04.000000001Z INFO line 5
+`
+	tmpl := template.Must(template.New("").Parse(`{{if .Timestamp}}{{.Timestamp}} {{end}}{{printf "%s\n" .Message}}`))
+
+	out := new(bytes.Buffer)
+	opts := &TailOptions{
+		Timestamps:      true,
+		TimestampFormat: TimestampFormatDefault,
+		Location:        time.UTC,
+		Include:         []*regexp.Regexp{regexp.MustCompile(`ERROR|DEBUG`)},
+		Exclude:         []*regexp.Regexp{regexp.MustCompile(`DEBUG`)},
+		BeforeContext:   1,
+		AfterContext:    1,
+	}
+	tail := NewFileTail(tmpl, nil, out, io.Discard, opts)
+	if err := tail.ConsumeReader(bufio.NewReader(strings.NewReader(logLines))); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+
+	expected := `2026-08-20T10:00:01.000000001Z DEBUG skip
+2026-08-20T10:00:02.000000001Z ERROR boom
+2026-08-20T10:00:03.000000001Z INFO line 4
+`
+	if out.String() != expected {
+		t.Errorf("expected:\n%s\ngot:\n%s", expected, out.String())
+	}
+}

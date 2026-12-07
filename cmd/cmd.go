@@ -64,6 +64,9 @@ type options struct {
 	condition           string
 	exclude             []string
 	include             []string
+	afterContext        int
+	beforeContext       int
+	contextLines        int
 	highlight           []string
 	initContainers      bool
 	ephemeralContainers bool
@@ -179,6 +182,15 @@ func (o *options) Validate() error {
 	}
 	if o.condition != "" && o.tail != 0 && !o.noFollow {
 		return errors.New("--condition is currently only supported with --tail=0 or --no-follow")
+	}
+	if o.afterContext < 0 {
+		return errors.New("--after-context must be 0 or greater")
+	}
+	if o.beforeContext < 0 {
+		return errors.New("--before-context must be 0 or greater")
+	}
+	if o.contextLines < 0 {
+		return errors.New("--context-lines must be 0 or greater")
 	}
 
 	return nil
@@ -330,6 +342,15 @@ func (o *options) sternConfig() (*stern.Config, error) {
 		}
 	}
 
+	beforeContext := o.beforeContext
+	if beforeContext == 0 {
+		beforeContext = o.contextLines
+	}
+	afterContext := o.afterContext
+	if afterContext == 0 {
+		afterContext = o.contextLines
+	}
+
 	return &stern.Config{
 		Namespaces:            namespaces,
 		PodQuery:              pod,
@@ -343,6 +364,8 @@ func (o *options) sternConfig() (*stern.Config, error) {
 		ContainerStates:       containerStates,
 		Exclude:               exclude,
 		Include:               include,
+		BeforeContext:         beforeContext,
+		AfterContext:          afterContext,
 		Highlight:             highlight,
 		InitContainers:        o.initContainers,
 		EphemeralContainers:   o.ephemeralContainers,
@@ -488,6 +511,9 @@ func (o *options) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&o.condition, "condition", o.condition, "The condition to filter on: [condition-name[=condition-value]. The default condition-value is true. Match is case-insensitive. Currently only supported with --tail=0 or --no-follow.")
 	fs.BoolVar(&o.noFollow, "no-follow", o.noFollow, "Exit when all logs have been shown.")
 	fs.StringArrayVarP(&o.include, "include", "i", o.include, "Log lines to include. (regular expression)")
+	fs.IntVar(&o.afterContext, "after-context", o.afterContext, "Print the specified number of lines after each line matched by --include.")
+	fs.IntVar(&o.beforeContext, "before-context", o.beforeContext, "Print the specified number of lines before each line matched by --include.")
+	fs.IntVar(&o.contextLines, "context-lines", o.contextLines, "Print the specified number of lines before and after each line matched by --include. Overridden by --before-context and --after-context.")
 	fs.StringArrayVarP(&o.highlight, "highlight", "H", o.highlight, "Log lines to highlight. (regular expression)")
 	fs.BoolVar(&o.initContainers, "init-containers", o.initContainers, "Include or exclude init containers.")
 	fs.BoolVar(&o.ephemeralContainers, "ephemeral-containers", o.ephemeralContainers, "Include or exclude ephemeral containers.")
