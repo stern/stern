@@ -233,7 +233,7 @@ func TestOptionsValidate(t *testing.T) {
 
 				return o
 			}(),
-			"--since must be at least 1s",
+			"",
 		},
 		{
 			"Specify --since shorter than a second",
@@ -244,7 +244,7 @@ func TestOptionsValidate(t *testing.T) {
 
 				return o
 			}(),
-			"--since must be at least 1s",
+			"--since must be 0s or at least 1s",
 		},
 		{
 			"Specify negative --since",
@@ -255,7 +255,7 @@ func TestOptionsValidate(t *testing.T) {
 
 				return o
 			}(),
-			"--since must be at least 1s",
+			"--since must be 0s or at least 1s",
 		},
 		{
 			"Specify --since=1s",

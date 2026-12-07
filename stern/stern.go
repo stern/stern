@@ -52,12 +52,18 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 		}
 	}
 
+	var sinceSeconds *int64
+	// A zero --since sets no time limit, as in kubectl logs
+	if config.Since != 0 {
+		sinceSeconds = ptr.To[int64](int64(config.Since.Seconds()))
+	}
+
 	newTailOptions := func() *TailOptions {
 		return &TailOptions{
 			Timestamps:      config.Timestamps,
 			TimestampFormat: config.TimestampFormat,
 			Location:        config.Location,
-			SinceSeconds:    ptr.To[int64](int64(config.Since.Seconds())),
+			SinceSeconds:    sinceSeconds,
 			Exclude:         config.Exclude,
 			Include:         config.Include,
 			Highlight:       config.Highlight,

@@ -175,9 +175,10 @@ func (o *options) Validate() error {
 		return errors.New("--selector and the <resource>/<name> query cannot be set at the same time")
 	}
 	// The log API takes sinceSeconds in whole seconds and rejects values
-	// below 1, which makes every tail fail and retry forever.
-	if !o.stdin && o.since < time.Second {
-		return errors.New("--since must be at least 1s")
+	// below 1, which makes every tail fail and retry forever. Like kubectl
+	// logs, --since=0s sets no time limit.
+	if !o.stdin && (o.since < 0 || (o.since > 0 && o.since < time.Second)) {
+		return errors.New("--since must be 0s or at least 1s")
 	}
 	if o.noFollow && o.tail == 0 {
 		return errors.New("--no-follow cannot be used with --tail=0")
@@ -506,7 +507,7 @@ func (o *options) AddFlags(fs *pflag.FlagSet) {
 	fs.BoolVarP(&o.prompt, "prompt", "p", o.prompt, "Toggle interactive prompt for selecting 'app.kubernetes.io/instance' label values.")
 	fs.StringVarP(&o.selector, "selector", "l", o.selector, "Selector (label query) to filter on. If present, default to \".*\" for the pod-query.")
 	fs.StringVar(&o.fieldSelector, "field-selector", o.fieldSelector, "Selector (field query) to filter on. If present, default to \".*\" for the pod-query.")
-	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h.")
+	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h. Use 0s to return all logs.")
 	fs.Int64Var(&o.tail, "tail", o.tail, "The number of lines from the end of the logs to show. Defaults to -1, showing all logs.")
 	fs.StringVar(&o.template, "template", o.template, "Template to use for log lines, leave empty to use --output flag.")
 	fs.StringVarP(&o.templateFile, "template-file", "T", o.templateFile, "Path to template to use for log lines, leave empty to use --output flag. It overrides --template option.")
