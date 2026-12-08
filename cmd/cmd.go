@@ -585,11 +585,7 @@ func (o *options) generateTemplate() (*template.Template, error) {
 
 	funs := map[string]interface{}{
 		"json": func(in interface{}) (string, error) {
-			b, err := json.Marshal(in)
-			if err != nil {
-				return "", err
-			}
-			return string(b), nil
+			return encodeExtJSON(in, false)
 		},
 		"tryParseJSON": func(text string) map[string]interface{} {
 			obj, err := decodeJSONObject(text)
