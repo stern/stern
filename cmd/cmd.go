@@ -585,7 +585,7 @@ func (o *options) generateTemplate() (*template.Template, error) {
 
 	funs := map[string]interface{}{
 		"json": func(in interface{}) (string, error) {
-			return encodeExtJSON(in, false)
+			return encodeJSON(in, false)
 		},
 		"tryParseJSON": func(text string) map[string]interface{} {
 			obj, err := decodeJSONObject(text)
@@ -645,17 +645,12 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				return fmt.Sprintf("%v", value)
 			}
 
-			// Encode with an Encoder to keep <, > and & as they are: the
-			// output is for reading, not for embedding in HTML.
-			var buf bytes.Buffer
-			enc := json.NewEncoder(&buf)
-			enc.SetEscapeHTML(false)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(data); err != nil {
+			s, err := encodeJSON(data, true)
+			if err != nil {
 				return fmt.Sprintf("%v", value)
 			}
 
-			return strings.TrimSuffix(buf.String(), "\n")
+			return s
 		},
 		"toRFC3339Nano": func(ts any) string {
 			return toTime(ts).Format(time.RFC3339Nano)
@@ -781,7 +776,10 @@ type extJSONLog struct {
 	Message   json.RawMessage `json:"message"`
 }
 
-func encodeExtJSON(v any, pretty bool) (string, error) {
+// encodeJSON encodes v as JSON, indented with two spaces when pretty is true.
+// It uses an Encoder to keep <, > and & as they are: the output goes to a
+// terminal or another program, not into HTML.
+func encodeJSON(v any, pretty bool) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -824,7 +822,7 @@ func marshalExtJSONMessage(in string) (json.RawMessage, error) {
 	if json.Valid([]byte(trimmed)) {
 		return json.RawMessage(trimmed), nil
 	}
-	s, err := encodeExtJSON(trimmed, false)
+	s, err := encodeJSON(trimmed, false)
 	if err != nil {
 		return nil, err
 	}
@@ -838,7 +836,7 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		s, err := encodeExtJSON(msg, pretty)
+		s, err := encodeJSON(msg, pretty)
 		return restoreESC(s), err
 	case stern.Log:
 		msg, err := marshalExtJSONMessage(v.Message)
@@ -856,7 +854,7 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 			Timestamp: v.Timestamp,
 			Message:   msg,
 		}
-		s, err := encodeExtJSON(out, pretty)
+		s, err := encodeJSON(out, pretty)
 		return restoreESC(s), err
 	default:
 		return "", fmt.Errorf("extjson: unsupported type %T", in)
