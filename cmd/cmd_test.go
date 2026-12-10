@@ -370,6 +370,19 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			false,
 		},
 		{
+			"output=json keeps <, > and & as written",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "json"
+
+				return o
+			}(),
+			"a < b && c > d",
+			`{"message":"a < b && c > d","nodeName":"node1","namespace":"ns1","podName":"pod1","containerName":"container1","labels":{"app":"nginx","env":"prod"},"annotations":{"version":"1.23.4"}}
+`,
+			false,
+		},
+		{
 			"output=extjson",
 			func() *options {
 				o := NewOptions(streams)
