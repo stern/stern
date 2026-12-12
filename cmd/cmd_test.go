@@ -264,6 +264,39 @@ func TestOptionsValidate(t *testing.T) {
 			}(),
 			"",
 		},
+		{
+			"Negative --after-context",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.afterContext = -1
+
+				return o
+			}(),
+			"--after-context must be 0 or greater",
+		},
+		{
+			"Negative --before-context",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.beforeContext = -1
+
+				return o
+			}(),
+			"--before-context must be 0 or greater",
+		},
+		{
+			"Negative --context-lines",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.contextLines = -1
+
+				return o
+			}(),
+			"--context-lines must be 0 or greater",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1623,4 +1656,64 @@ func TestOptionsOverrideFlagSetDefaultFromConfigArray(t *testing.T) {
 		})
 	}
 
+}
+
+func TestOptionsContextLines(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantBefore int
+		wantAfter  int
+	}{
+		{
+			name:       "defaults",
+			args:       []string{},
+			wantBefore: 0,
+			wantAfter:  0,
+		},
+		{
+			name:       "context-lines sets both",
+			args:       []string{"--context-lines=3"},
+			wantBefore: 3,
+			wantAfter:  3,
+		},
+		{
+			name:       "before and after independently",
+			args:       []string{"--before-context=2", "--after-context=4"},
+			wantBefore: 2,
+			wantAfter:  4,
+		},
+		{
+			name:       "before-context overrides context-lines",
+			args:       []string{"--context-lines=3", "--before-context=1"},
+			wantBefore: 1,
+			wantAfter:  3,
+		},
+		{
+			name:       "after-context overrides context-lines",
+			args:       []string{"--context-lines=3", "--after-context=5"},
+			wantBefore: 3,
+			wantAfter:  5,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+			fs := pflag.NewFlagSet("", pflag.ExitOnError)
+			o.AddFlags(fs)
+			if err := fs.Parse(tt.args); err != nil {
+				t.Fatal(err)
+			}
+			o.podQuery = "."
+			cfg, err := o.sternConfig()
+			if err != nil {
+				t.Fatalf("sternConfig() failed: %v", err)
+			}
+			if cfg.BeforeContext != tt.wantBefore || cfg.AfterContext != tt.wantAfter {
+				t.Errorf("got (before=%d, after=%d), want (before=%d, after=%d)",
+					cfg.BeforeContext, cfg.AfterContext, tt.wantBefore, tt.wantAfter)
+			}
+		})
+	}
 }

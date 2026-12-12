@@ -79,7 +79,9 @@ as `kubectl get -o name` prints it (e.g. `deployment.apps/nginx` or `job.batch/m
 <!-- auto generated cli flags begin --->
  flag                        | default                       | purpose
 -----------------------------|-------------------------------|---------
+ `--after-context`           | `0`                           | Print the specified number of lines after each line matched by --include.
  `--all-namespaces`, `-A`    | `false`                       | If present, tail across all namespaces. A specific namespace is ignored even if specified with --namespace.
+ `--before-context`          | `0`                           | Print the specified number of lines before each line matched by --include.
  `--burst`                   | `0`                           | Maximum burst for throttle to the Kubernetes API server. Defaults to 0 (use client-go default). Ignored when --qps=-1.
  `--color`                   | `auto`                        | Force set color output. 'auto':  colorize if tty attached, 'always': always colorize, 'never': never colorize.
  `--completion`              |                               | Output stern command-line completion code for the specified shell. Can be 'bash', 'zsh' or 'fish'.
@@ -89,6 +91,7 @@ as `kubectl get -o name` prints it (e.g. `deployment.apps/nginx` or `job.batch/m
  `--container-colors`        |                               | Specifies the colors used to highlight container names. Use the same format as --pod-colors. Defaults to the values of --pod-colors if omitted, and must match its length.
  `--container-state`         | `all`                         | Tail containers with state in running, waiting, terminated, or all. 'all' matches all container states. To specify multiple states, repeat this or set comma-separated value.
  `--context`                 |                               | The name of the kubeconfig context to use
+ `--context-lines`           | `0`                           | Print the specified number of lines before and after each line matched by --include. Overridden by --before-context and --after-context.
  `--diff-container`, `-d`    | `false`                       | Display different colors for different containers.
  `--ephemeral-containers`    | `true`                        | Include or exclude ephemeral containers.
  `--exclude`, `-e`           | `[]`                          | Log lines to exclude. (regular expression)
