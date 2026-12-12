@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -279,6 +280,40 @@ func TestOptionsValidate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOptionsValidateMaxLogRequests(t *testing.T) {
+	streams := genericclioptions.NewTestIOStreamsDiscard()
+
+	tests := []struct {
+		maxLogRequests int
+		err            string
+	}{
+		{-2, "--max-log-requests must be greater than 0"},
+		{-1, ""},
+		{0, "--max-log-requests must be greater than 0"},
+		{1, ""},
+	}
+
+	for _, noFollow := range []bool{false, true} {
+		for _, tt := range tests {
+			t.Run(fmt.Sprintf("noFollow=%v/maxLogRequests=%d", noFollow, tt.maxLogRequests), func(t *testing.T) {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.noFollow = noFollow
+				o.maxLogRequests = tt.maxLogRequests
+
+				err := o.Validate()
+				if tt.err == "" {
+					if err != nil {
+						t.Fatalf("expected no err, but actual %q", err)
+					}
+				} else if err == nil || err.Error() != tt.err {
+					t.Fatalf("expected %q err, but actual %v", tt.err, err)
+				}
+			})
+		}
 	}
 }
 

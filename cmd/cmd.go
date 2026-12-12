@@ -180,6 +180,10 @@ func (o *options) Validate() error {
 	if o.condition != "" && o.tail != 0 && !o.noFollow {
 		return errors.New("--condition is currently only supported with --tail=0 or --no-follow")
 	}
+	// -1 is the internal default that sternConfig resolves per follow mode.
+	if o.maxLogRequests < 1 && o.maxLogRequests != -1 {
+		return errors.New("--max-log-requests must be greater than 0")
+	}
 
 	return nil
 }
