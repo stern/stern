@@ -12,7 +12,6 @@ type lineContext struct {
 	after          int
 	buf            []bufferedLine
 	head           int
-	count          int
 	afterRemaining int
 }
 
@@ -20,26 +19,21 @@ func newLineContext(before, after int) *lineContext {
 	if before <= 0 && after <= 0 {
 		return nil
 	}
-	var buf []bufferedLine
-	if before > 0 {
-		buf = make([]bufferedLine, before)
-	}
 	return &lineContext{
 		before: before,
 		after:  after,
-		buf:    buf,
 	}
 }
 
 func (c *lineContext) process(content, timestamp string, matched bool, emit func(content, timestamp string)) {
 	if matched {
-		for i := 0; i < c.count; i++ {
-			entry := c.buf[(c.head+i)%c.before]
+		for i := range c.buf {
+			entry := c.buf[(c.head+i)%len(c.buf)]
 			emit(entry.content, entry.timestamp)
 		}
 		clear(c.buf)
+		c.buf = c.buf[:0]
 		c.head = 0
-		c.count = 0
 		emit(content, timestamp)
 		c.afterRemaining = c.after
 		return
@@ -52,11 +46,12 @@ func (c *lineContext) process(content, timestamp string, matched bool, emit func
 	}
 
 	if c.before > 0 {
-		idx := (c.head + c.count) % c.before
-		c.buf[idx] = bufferedLine{content: content, timestamp: timestamp}
-		if c.count < c.before {
-			c.count++
+		line := bufferedLine{content: content, timestamp: timestamp}
+		if len(c.buf) < c.before {
+			c.buf = append(c.buf, line)
 		} else {
+			// buf is full: overwrite the oldest line
+			c.buf[c.head] = line
 			c.head = (c.head + 1) % c.before
 		}
 	}

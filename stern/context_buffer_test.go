@@ -13,8 +13,8 @@ func TestNewLineContext(t *testing.T) {
 	if got := newLineContext(-1, 0); got != nil {
 		t.Fatalf("expected nil for (-1, 0), got %+v", got)
 	}
-	if got := newLineContext(2, 0); got == nil || len(got.buf) != 2 {
-		t.Fatalf("expected buffer of length 2, got %+v", got)
+	if got := newLineContext(2, 0); got == nil || got.before != 2 || len(got.buf) != 0 {
+		t.Fatalf("expected before=2 with empty buffer, got %+v", got)
 	}
 	if got := newLineContext(0, 2); got == nil || len(got.buf) != 0 {
 		t.Fatalf("expected empty buffer for after-only, got %+v", got)
@@ -42,14 +42,20 @@ func TestLineContextProcess(t *testing.T) {
 				{"l1", "t1"},
 				{"l2", "t2"},
 				{"l3", "t3"},
-				{"l4", "t4"},
-				{"ERR 5", "t5"},
+				{"ERR 4", "t4"},
+				{"l5", "t5"},
 				{"l6", "t6"},
+				{"l7", "t7"},
+				{"ERR 8", "t8"},
+				{"l9", "t9"},
 			},
 			want: []line{
+				{"l2", "t2"},
 				{"l3", "t3"},
-				{"l4", "t4"},
-				{"ERR 5", "t5"},
+				{"ERR 4", "t4"},
+				{"l6", "t6"},
+				{"l7", "t7"},
+				{"ERR 8", "t8"},
 			},
 		},
 		{
