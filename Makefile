@@ -32,7 +32,7 @@ build-cross: $(GORELEASER)
 
 .PHONY: test
 test: lint
-	go test -v ./...
+	go test -race -v ./...
 
 .PHONY: lint
 lint: $(GOLANGCI_LINT)

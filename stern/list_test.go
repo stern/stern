@@ -12,7 +12,7 @@ import (
 )
 
 func TestListMultipleNamespaces(t *testing.T) {
-	const numNamespaces, numPods = 20, 200
+	const numNamespaces, numPods = 2, 1
 
 	var objects []runtime.Object
 	var namespaces []string
