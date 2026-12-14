@@ -15,6 +15,7 @@ import (
 type FileTail struct {
 	Options *TailOptions
 	tmpl    *template.Template
+	lineCtx *lineContext
 	in      io.Reader
 	out     io.Writer
 	errOut  io.Writer
@@ -22,9 +23,14 @@ type FileTail struct {
 
 // NewFileTail returns a new tail of the input reader
 func NewFileTail(tmpl *template.Template, in io.Reader, out, errOut io.Writer, options *TailOptions) *FileTail {
+	var lineCtx *lineContext
+	if options != nil && len(options.Include) > 0 {
+		lineCtx = newLineContext(options.BeforeContext, options.AfterContext)
+	}
 	return &FileTail{
 		Options: options,
 		tmpl:    tmpl,
+		lineCtx: lineCtx,
 		in:      in,
 		out:     out,
 		errOut:  errOut,
@@ -119,6 +125,12 @@ func (t *FileTail) consumeLine(line string) {
 			return
 		}
 		timestamp = updatedTs
+	}
+
+	if t.lineCtx != nil {
+		matched := !t.Options.IsExclude(content) && t.Options.IsInclude(content)
+		t.lineCtx.process(content, timestamp, matched, t.Print)
+		return
 	}
 
 	if t.Options.IsExclude(content) || !t.Options.IsInclude(content) {

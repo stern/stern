@@ -527,3 +527,78 @@ func TestGetResumeRequestWithUTCOffset(t *testing.T) {
 		t.Errorf("expected %v, but actual %v", want, sinceTime.UTC())
 	}
 }
+
+func TestConsumeStreamTailContext(t *testing.T) {
+	logLines := `2023-02-13T21:20:30.000000001Z INFO line 1
+2023-02-13T21:20:31.000000001Z INFO line 2
+2023-02-13T21:20:32.000000001Z DEBUG skip me
+2023-02-13T21:20:33.000000001Z ERROR boom
+2023-02-13T21:20:34.000000001Z DEBUG skip me too
+2023-02-13T21:20:35.000000001Z INFO line 5
+2023-02-13T21:20:36.000000001Z INFO line 6`
+
+	tmpl := template.Must(template.New("").Parse(`{{if .Timestamp}}{{.Timestamp}} {{end}}{{printf "%s\n" .Message}}`))
+	clientset := fake.NewSimpleClientset()
+
+	tests := []struct {
+		name     string
+		opts     *TailOptions
+		expected string
+	}{
+		{
+			name: "before and after context with timestamps",
+			opts: &TailOptions{
+				Timestamps:      true,
+				TimestampFormat: TimestampFormatDefault,
+				Location:        time.UTC,
+				Include:         []*regexp.Regexp{regexp.MustCompile(`ERROR`)},
+				BeforeContext:   1,
+				AfterContext:    1,
+			},
+			expected: `2023-02-13T21:20:32.000000001Z DEBUG skip me
+2023-02-13T21:20:33.000000001Z ERROR boom
+2023-02-13T21:20:34.000000001Z DEBUG skip me too
+`,
+		},
+		{
+			name: "exclude suppresses matching but does not filter context lines",
+			opts: &TailOptions{
+				Include:       []*regexp.Regexp{regexp.MustCompile(`ERROR|DEBUG`)},
+				Exclude:       []*regexp.Regexp{regexp.MustCompile(`DEBUG`)},
+				BeforeContext: 1,
+				AfterContext:  1,
+			},
+			expected: `DEBUG skip me
+ERROR boom
+DEBUG skip me too
+`,
+		},
+		{
+			name: "context flags are no-op without include",
+			opts: &TailOptions{
+				Exclude:       []*regexp.Regexp{regexp.MustCompile(`DEBUG`)},
+				BeforeContext: 2,
+				AfterContext:  2,
+			},
+			expected: `INFO line 1
+INFO line 2
+ERROR boom
+INFO line 5
+INFO line 6
+`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := new(bytes.Buffer)
+			tail := NewTail(clientset.CoreV1(), &corev1.Pod{}, "c", tmpl, out, io.Discard, tt.opts, false)
+			if err := tail.ConsumeRequest(context.TODO(), &responseWrapperMock{data: bytes.NewBufferString(logLines)}); err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if out.String() != tt.expected {
+				t.Errorf("expected:\n%s\ngot:\n%s", tt.expected, out.String())
+			}
+		})
+	}
+}

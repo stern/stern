@@ -55,6 +55,7 @@ type Tail struct {
 		lines     int    // the number of lines seen during this timestamp
 	}
 	resumeRequest *ResumeRequest
+	lineCtx       *lineContext
 	out           io.Writer
 	errOut        io.Writer
 }
@@ -67,6 +68,10 @@ type ResumeRequest struct {
 // NewTail returns a new tail for a Kubernetes container inside a pod
 func NewTail(clientset corev1client.CoreV1Interface, pod *corev1.Pod, containerName string, tmpl *template.Template, out, errOut io.Writer, options *TailOptions, diffContainer bool) *Tail {
 	podColor, containerColor := determineColor(pod, containerName, diffContainer)
+	var lineCtx *lineContext
+	if options != nil && len(options.Include) > 0 {
+		lineCtx = newLineContext(options.BeforeContext, options.AfterContext)
+	}
 
 	return &Tail{
 		clientset:      clientset,
@@ -77,6 +82,7 @@ func NewTail(clientset corev1client.CoreV1Interface, pod *corev1.Pod, containerN
 		tmpl:           tmpl,
 		podColor:       podColor,
 		containerColor: containerColor,
+		lineCtx:        lineCtx,
 
 		out:    out,
 		errOut: errOut,
@@ -265,15 +271,25 @@ func (t *Tail) consumeLine(line string) {
 		return
 	}
 
+	if t.lineCtx != nil {
+		matched := !t.Options.IsExclude(content) && t.Options.IsInclude(content)
+		t.lineCtx.process(content, rfc3339Nano, matched, t.printLine)
+		return
+	}
+
 	if t.Options.IsExclude(content) || !t.Options.IsInclude(content) {
 		return
 	}
 
+	t.printLine(content, rfc3339Nano)
+}
+
+func (t *Tail) printLine(content, rfc3339Nano string) {
 	var timestamp string
 	if t.Options.Timestamps {
 		updatedTs, err := t.Options.UpdateTimezoneAndFormat(rfc3339Nano)
 		if err != nil {
-			t.PrintWithoutHighlight(fmt.Sprintf("[%v] %s", err, line))
+			t.PrintWithoutHighlight(fmt.Sprintf("[%v] %s %s", err, rfc3339Nano, content))
 			return
 		}
 		timestamp = updatedTs
