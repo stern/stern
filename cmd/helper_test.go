@@ -3,6 +3,8 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"os/user"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -31,6 +33,10 @@ func TestToTimeE(t *testing.T) {
 		{json.Number("-0.5"), time.Unix(-1, 500000000).UTC(), false},
 		{"-0.000000001", time.Unix(-1, 999999999).UTC(), false},
 		{"-1.12345678912345", time.Unix(-2, 876543211).UTC(), false},
+		// parseJSON decodes numbers as float64
+		{float64(1136171045), base, false},
+		{float64(1136171045) + 0.5, base.Add(500000000 * time.Nanosecond), false},
+		{float64(-1.25), time.Unix(-2, 750000000).UTC(), false},
 		// cast.ToTimeE
 		{1136171045, base, false},
 		{"2006-01-02T03:04:05.123456789", base.Add(123456789 * time.Nanosecond), false},
@@ -59,5 +65,65 @@ func TestToTimeE(t *testing.T) {
 				t.Errorf("expected %v, but actual %v", tt.expected, tm.UTC())
 			}
 		})
+	}
+}
+
+func TestExpandHomeDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	tests := []struct {
+		name      string
+		path      string
+		want      string
+		wantError bool
+	}{
+		{"empty", "", "", false},
+		{"absolute", "/etc/stern/config.yaml", "/etc/stern/config.yaml", false},
+		{"relative", "config.yaml", "config.yaml", false},
+		{"tilde in middle", "foo/~/bar", "foo/~/bar", false},
+		{"tilde only", "~", home, false},
+		{"tilde slash", "~/", home, false},
+		{"tilde subpath", "~/.config/stern/config.yaml", filepath.Join(home, ".config/stern/config.yaml"), false},
+		{"other user with path", "~someone/config.yaml", "", true},
+		{"other user without slash", "~someone", "", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := expandHomeDir(tt.path)
+			if tt.wantError {
+				if err == nil {
+					t.Errorf("expected error, but got no error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("expected %q, but got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+func TestExpandHomeDirFallback(t *testing.T) {
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Skip("user.Current() unavailable")
+	}
+
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+
+	got, err := expandHomeDir("~/.config/stern/config.yaml")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := filepath.Join(u.HomeDir, ".config/stern/config.yaml")
+	if got != want {
+		t.Errorf("expected %q, but got %q", want, got)
 	}
 }

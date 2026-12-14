@@ -135,6 +135,14 @@ func TestOptionsOverrideFlagSetDefaultFromConfigEnv(t *testing.T) {
 			args:                   []string{},
 			expectedConfigFilePath: "./config.yaml",
 		},
+		{
+			name: "--config takes precedence over STERNCONFIG env",
+			env: map[string]string{
+				"STERNCONFIG": "./config.yaml",
+			},
+			args:                   []string{"--config=./other.yaml"},
+			expectedConfigFilePath: "./other.yaml",
+		},
 	}
 
 	for _, tt := range tests {
@@ -144,7 +152,12 @@ func TestOptionsOverrideFlagSetDefaultFromConfigEnv(t *testing.T) {
 			}
 
 			o := NewOptions(streams)
-			_ = o.overrideFlagSetDefaultFromConfig(pflag.NewFlagSet("", pflag.ContinueOnError))
+			fs := pflag.NewFlagSet("", pflag.ContinueOnError)
+			o.AddFlags(fs)
+			if err := fs.Parse(tt.args); err != nil {
+				t.Fatal(err)
+			}
+			_ = o.overrideFlagSetDefaultFromConfig(fs)
 
 			if tt.expectedConfigFilePath != o.configFilePath {
 				t.Errorf("expected %s for configFilePath, but got %s", tt.expectedConfigFilePath, o.configFilePath)
@@ -210,6 +223,61 @@ func TestOptionsValidate(t *testing.T) {
 				return o
 			}(),
 			"--condition is currently only supported with --tail=0 or --no-follow",
+		},
+		{
+			"Specify --since=0s",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = 0
+
+				return o
+			}(),
+			"",
+		},
+		{
+			"Specify --since shorter than a second",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = 500 * time.Millisecond
+
+				return o
+			}(),
+			"--since must be 0s or at least 1s",
+		},
+		{
+			"Specify negative --since",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = -time.Hour
+
+				return o
+			}(),
+			"--since must be 0s or at least 1s",
+		},
+		{
+			"Specify --since=1s",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.since = time.Second
+
+				return o
+			}(),
+			"",
+		},
+		{
+			"Specify --since=0s with --stdin",
+			func() *options {
+				o := NewOptions(streams)
+				o.stdin = true
+				o.since = 0
+
+				return o
+			}(),
+			"",
 		},
 		{
 			"Use prompt",
@@ -357,6 +425,19 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			false,
 		},
 		{
+			"output=json keeps <, > and & as written",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "json"
+
+				return o
+			}(),
+			"a < b && c > d",
+			`{"message":"a < b && c > d","nodeName":"node1","namespace":"ns1","podName":"pod1","containerName":"container1","labels":{"app":"nginx","env":"prod"},"annotations":{"version":"1.23.4"}}
+`,
+			false,
+		},
+		{
 			"output=extjson",
 			func() *options {
 				o := NewOptions(streams)
@@ -423,6 +504,72 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			}(),
 			`{"msg":"extjson message"}`,
 			"{\"namespace\":\"\x1b[31mns1\x1b[0m\",\"pod\":\"\x1b[31mpod1\x1b[0m\",\"container\":\"\x1b[34mcontainer1\x1b[0m\",\"message\":{\"msg\":\"extjson message\"}}\n",
+			false,
+		},
+		{
+			"output=extjson+escape in json message",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "extjson"
+
+				return o
+			}(),
+			`{"msg":"\u001b[32mok\u001b[0m"}`,
+			"{\"pod\":\"pod1\",\"container\":\"container1\",\"message\":{\"msg\":\"\x1b[32mok\x1b[0m\"}}\n",
+			false,
+		},
+		{
+			"output=extjson+escape in text message",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "extjson"
+
+				return o
+			}(),
+			"\x1b[31mred\x1b[0m text",
+			"{\"pod\":\"pod1\",\"container\":\"container1\",\"message\":\"\x1b[31mred\x1b[0m text\"}\n",
+			false,
+		},
+		{
+			"output=extjson+literal u001b in text message",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "extjson"
+
+				return o
+			}(),
+			`payload={"color":"\u001b[31m"}`,
+			`{"pod":"pod1","container":"container1","message":"payload={\"color\":\"\\u001b[31m\"}"}
+`,
+			false,
+		},
+		{
+			"output=extjson+escaped backslash in json message",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "extjson"
+
+				return o
+			}(),
+			`{"msg":"\\u001b stays, \\\u001b[0m resets"}`,
+			"{\"pod\":\"pod1\",\"container\":\"container1\",\"message\":{\"msg\":\"\\\\u001b stays, \\\\\x1b[0m resets\"}}\n",
+			false,
+		},
+		{
+			"output=ppextjson+literal u001b in text message",
+			func() *options {
+				o := NewOptions(streams)
+				o.output = "ppextjson"
+
+				return o
+			}(),
+			`payload={"color":"\u001b[31m"}`,
+			`{
+  "pod": "pod1",
+  "container": "container1",
+  "message": "payload={\"color\":\"\\u001b[31m\"}"
+}
+`,
 			false,
 		},
 		{
@@ -781,6 +928,28 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			false,
 		},
 		{
+			"template with tryParseJSON keeps numbers as written",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{with $d := tryParseJSON .Message}}{{$d.id}}{{else}}not json{{end}}`
+				return o
+			}(),
+			`{"id":1234567890123456789}`,
+			"1234567890123456789",
+			false,
+		},
+		{
+			"template with tryParseJSON on text after the json",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{with $d := tryParseJSON .Message}}{{$d.level}}{{else}}not json{{end}}`
+				return o
+			}(),
+			`{"level":"INFO"} trailing`,
+			"not json",
+			false,
+		},
+		{
 			"template with prettyJSON keeps numbers as written",
 			func() *options {
 				o := NewOptions(streams)
@@ -789,6 +958,28 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			}(),
 			`{"id":1234567890123456789}`,
 			"{\n  \"id\": 1234567890123456789\n}",
+			false,
+		},
+		{
+			"template with prettyJSON keeps <, > and & as written",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{prettyJSON .Message}}`
+				return o
+			}(),
+			`{"msg":"a < b && c > d","url":"/q?a=1&b=2"}`,
+			"{\n  \"msg\": \"a < b && c > d\",\n  \"url\": \"/q?a=1&b=2\"\n}",
+			false,
+		},
+		{
+			"template with prettyJSON on parsed json keeps <, > and & as written",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{prettyJSON (tryParseJSON .Message)}}`
+				return o
+			}(),
+			`{"msg":"<b>&</b>"}`,
+			"{\n  \"msg\": \"<b>&</b>\"\n}",
 			false,
 		},
 	}
@@ -833,6 +1024,55 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			}
 			if want, got := tt.want, buf.String(); want != got {
 				t.Errorf("want %v, but got %v", want, got)
+			}
+		})
+	}
+}
+
+// A flag written as --template-file=~/stern.tpl, or a template-file option in
+// the config file, reaches stern with the tilde intact because the shell
+// expands only a tilde at the start of a word.
+func TestOptionsGenerateTemplateFileHomeDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	if err := os.WriteFile(filepath.Join(home, "stern.tpl"), []byte("home template"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name         string
+		templateFile string
+		want         string
+		wantError    bool
+	}{
+		{"home-dir", "~/stern.tpl", "home template", false},
+		{"missing", "~/not-exist.tpl", "", true},
+		{"other-user", "~someone/stern.tpl", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+			o.templateFile = tt.templateFile
+
+			tmpl, err := o.generateTemplate()
+			if tt.wantError {
+				if err == nil {
+					t.Errorf("expected error, but got no error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			var buf bytes.Buffer
+			if err := tmpl.Execute(&buf, stern.Log{}); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := buf.String(); got != tt.want {
+				t.Errorf("want %q, but got %q", tt.want, got)
 			}
 		})
 	}
@@ -1358,6 +1598,37 @@ func TestOptionsOverrideFlagSetDefaultFromConfig(t *testing.T) {
 				t.Errorf("expected %d for tail, but got %d", tt.expectedTailValue, o.tail)
 			}
 		})
+	}
+}
+
+func TestOptionsOverrideFlagSetDefaultFromConfigNullValues(t *testing.T) {
+	t.Setenv("STERNCONFIG", "")
+	if err := os.Unsetenv("STERNCONFIG"); err != nil {
+		t.Fatal(err)
+	}
+
+	o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+	fs := pflag.NewFlagSet("", pflag.ExitOnError)
+	o.AddFlags(fs)
+	if err := fs.Parse([]string{"--config=testdata/config-null-values.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := o.overrideFlagSetDefaultFromConfig(fs); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+
+	if o.tail != -1 {
+		t.Errorf("expected -1 for tail, but got %d", o.tail)
+	}
+	if o.selector != "" {
+		t.Errorf("expected empty selector, but got %q", o.selector)
+	}
+	if o.template != "" {
+		t.Errorf("expected empty template, but got %q", o.template)
+	}
+	if len(o.exclude) != 0 {
+		t.Errorf("expected no exclude, but got %v", o.exclude)
 	}
 }
 

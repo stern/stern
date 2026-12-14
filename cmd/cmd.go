@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/fatih/color"
-	"github.com/mitchellh/go-homedir"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -174,6 +173,12 @@ func (o *options) Validate() error {
 	}
 	if o.selector != "" && o.resource != "" {
 		return errors.New("--selector and the <resource>/<name> query cannot be set at the same time")
+	}
+	// The log API takes sinceSeconds in whole seconds and rejects values
+	// below 1, which makes every tail fail and retry forever. Like kubectl
+	// logs, --since=0s sets no time limit.
+	if !o.stdin && (o.since < 0 || (o.since > 0 && o.since < time.Second)) {
+		return errors.New("--since must be 0s or at least 1s")
 	}
 	if o.noFollow && o.tail == 0 {
 		return errors.New("--no-follow cannot be used with --tail=0")
@@ -403,12 +408,12 @@ func (o *options) setColorList() error {
 // overrideFlagSetDefaultFromConfig overrides the default value of the flagSets
 // from the config file
 func (o *options) overrideFlagSetDefaultFromConfig(fs *pflag.FlagSet) error {
-	envVar, ok := os.LookupEnv("STERNCONFIG")
-	if ok {
+	// --config has higher priority than the STERNCONFIG environment variable
+	if envVar, ok := os.LookupEnv("STERNCONFIG"); ok && !fs.Changed("config") {
 		o.configFilePath = envVar
 	}
 
-	expanded, err := homedir.Expand(o.configFilePath)
+	expanded, err := expandHomeDir(o.configFilePath)
 	if err != nil {
 		return err
 	}
@@ -443,6 +448,12 @@ func (o *options) overrideFlagSetDefaultFromConfig(fs *pflag.FlagSet) error {
 
 		// flag has higher priority than the config file
 		if flag.Changed {
+			continue
+		}
+
+		// an option without a value (e.g. "selector:") is null in YAML;
+		// keep the default instead of setting the string "<nil>"
+		if value == nil {
 			continue
 		}
 
@@ -496,7 +507,7 @@ func (o *options) AddFlags(fs *pflag.FlagSet) {
 	fs.BoolVarP(&o.prompt, "prompt", "p", o.prompt, "Toggle interactive prompt for selecting 'app.kubernetes.io/instance' label values.")
 	fs.StringVarP(&o.selector, "selector", "l", o.selector, "Selector (label query) to filter on. If present, default to \".*\" for the pod-query.")
 	fs.StringVar(&o.fieldSelector, "field-selector", o.fieldSelector, "Selector (field query) to filter on. If present, default to \".*\" for the pod-query.")
-	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h.")
+	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h. Use 0s to return all logs.")
 	fs.Int64Var(&o.tail, "tail", o.tail, "The number of lines from the end of the logs to show. Defaults to -1, showing all logs.")
 	fs.StringVar(&o.template, "template", o.template, "Template to use for log lines, leave empty to use --output flag.")
 	fs.StringVarP(&o.templateFile, "template-file", "T", o.templateFile, "Path to template to use for log lines, leave empty to use --output flag. It overrides --template option.")
@@ -546,7 +557,11 @@ func (o *options) outputHiddenOptions() {
 func (o *options) generateTemplate() (*template.Template, error) {
 	t := o.template
 	if o.templateFile != "" {
-		data, err := os.ReadFile(o.templateFile)
+		path, err := expandHomeDir(o.templateFile)
+		if err != nil {
+			return nil, err
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
@@ -576,17 +591,11 @@ func (o *options) generateTemplate() (*template.Template, error) {
 
 	funs := map[string]interface{}{
 		"json": func(in interface{}) (string, error) {
-			b, err := json.Marshal(in)
-			if err != nil {
-				return "", err
-			}
-			return string(b), nil
+			return encodeJSON(in, false)
 		},
 		"tryParseJSON": func(text string) map[string]interface{} {
-			decoder := json.NewDecoder(strings.NewReader(text))
-			decoder.UseNumber()
-			obj := make(map[string]interface{})
-			if err := decoder.Decode(&obj); err != nil {
+			obj, err := decodeJSONObject(text)
+			if err != nil {
 				return nil
 			}
 			return obj
@@ -642,12 +651,12 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				return fmt.Sprintf("%v", value)
 			}
 
-			b, err := json.MarshalIndent(data, "", "  ")
+			s, err := encodeJSON(data, true)
 			if err != nil {
 				return fmt.Sprintf("%v", value)
 			}
 
-			return string(b)
+			return s
 		},
 		"toRFC3339Nano": func(ts any) string {
 			return toTime(ts).Format(time.RFC3339Nano)
@@ -773,7 +782,10 @@ type extJSONLog struct {
 	Message   json.RawMessage `json:"message"`
 }
 
-func encodeExtJSON(v any, pretty bool) (string, error) {
+// encodeJSON encodes v as JSON, indented with two spaces when pretty is true.
+// It uses an Encoder to keep <, > and & as they are: the output goes to a
+// terminal or another program, not into HTML.
+func encodeJSON(v any, pretty bool) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -783,9 +795,32 @@ func encodeExtJSON(v any, pretty bool) (string, error) {
 	if err := enc.Encode(v); err != nil {
 		return "", err
 	}
-	b := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	b = bytes.ReplaceAll(b, []byte(`\u001b`), []byte("\x1b"))
-	return string(b), nil
+	return string(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))), nil
+}
+
+// restoreESC turns each \u001b escape in encoded JSON back into a raw ESC so
+// color codes render in the terminal. It walks escape sequences in pairs, so
+// an escaped backslash followed by the text "u001b" is left as it is.
+func restoreESC(s string) string {
+	if !strings.Contains(s, `\u001b`) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' || i+1 == len(s) {
+			b.WriteByte(s[i])
+			continue
+		}
+		if strings.HasPrefix(s[i:], `\u001b`) {
+			b.WriteByte('\x1b')
+			i += len(`\u001b`) - 1
+			continue
+		}
+		b.WriteString(s[i : i+2])
+		i++
+	}
+	return b.String()
 }
 
 func marshalExtJSONMessage(in string) (json.RawMessage, error) {
@@ -793,7 +828,7 @@ func marshalExtJSONMessage(in string) (json.RawMessage, error) {
 	if json.Valid([]byte(trimmed)) {
 		return json.RawMessage(trimmed), nil
 	}
-	s, err := encodeExtJSON(trimmed, false)
+	s, err := encodeJSON(trimmed, false)
 	if err != nil {
 		return nil, err
 	}
@@ -807,7 +842,8 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return encodeExtJSON(msg, pretty)
+		s, err := encodeJSON(msg, pretty)
+		return restoreESC(s), err
 	case stern.Log:
 		msg, err := marshalExtJSONMessage(v.Message)
 		if err != nil {
@@ -824,7 +860,8 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 			Timestamp: v.Timestamp,
 			Message:   msg,
 		}
-		return encodeExtJSON(out, pretty)
+		s, err := encodeJSON(out, pretty)
+		return restoreESC(s), err
 	default:
 		return "", fmt.Errorf("extjson: unsupported type %T", in)
 	}
