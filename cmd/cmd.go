@@ -180,6 +180,11 @@ func (o *options) Validate() error {
 	if !o.stdin && (o.since < 0 || (o.since > 0 && o.since < time.Second)) {
 		return errors.New("--since must be 0s or at least 1s")
 	}
+	// The log API rejects a negative tailLines. -1 is not sent and shows all
+	// logs, like kubectl logs.
+	if !o.stdin && o.tail < -1 {
+		return errors.New("--tail must be greater than or equal to -1")
+	}
 	if o.noFollow && o.tail == 0 {
 		return errors.New("--no-follow cannot be used with --tail=0")
 	}

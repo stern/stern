@@ -280,6 +280,39 @@ func TestOptionsValidate(t *testing.T) {
 			"",
 		},
 		{
+			"Specify negative --tail",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.tail = -5
+
+				return o
+			}(),
+			"--tail must be greater than or equal to -1",
+		},
+		{
+			"Specify --tail=-1",
+			func() *options {
+				o := NewOptions(streams)
+				o.podQuery = "."
+				o.tail = -1
+
+				return o
+			}(),
+			"",
+		},
+		{
+			"Specify negative --tail with --stdin",
+			func() *options {
+				o := NewOptions(streams)
+				o.stdin = true
+				o.tail = -5
+
+				return o
+			}(),
+			"",
+		},
+		{
 			"Use prompt",
 			func() *options {
 				o := NewOptions(streams)
