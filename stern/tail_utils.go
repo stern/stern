@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fatih/color"
+	colorutil "github.com/stern/stern/internal/color"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -88,7 +89,9 @@ func (o *TailOptions) IsInclude(msg string) bool {
 	return false
 }
 
-var colorHighlight = color.New(color.FgRed, color.Bold).SprintFunc()
+func colorHighlight(s string) string {
+	return colorutil.New(color.FgRed, color.Bold).Sprint(s)
+}
 
 // reEscape matches the SGR escape sequences that color writes.
 var reEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)

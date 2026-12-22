@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fatih/color"
+	colorutil "github.com/stern/stern/internal/color"
 )
 
 type FileTail struct {
@@ -65,8 +66,8 @@ func (t *FileTail) sprint(msg string, timestamp string) (string, error) {
 		Namespace:      "",
 		PodName:        "",
 		ContainerName:  "",
-		PodColor:       color.New(color.Reset),
-		ContainerColor: color.New(color.Reset),
+		PodColor:       colorutil.New(color.Reset),
+		ContainerColor: colorutil.New(color.Reset),
 	}
 
 	var buf bytes.Buffer

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/fatih/color"
+	colorutil "github.com/stern/stern/internal/color"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
@@ -150,7 +151,7 @@ func (t *Tail) Close() {
 
 func (t *Tail) printStarting() {
 	if !t.Options.OnlyLogLines {
-		g := color.New(color.FgHiGreen, color.Bold).SprintFunc()
+		g := colorutil.New(color.FgHiGreen, color.Bold).SprintFunc()
 		p := t.podColor.SprintFunc()
 		c := t.containerColor.SprintFunc()
 		if t.Options.Namespace {
@@ -163,7 +164,7 @@ func (t *Tail) printStarting() {
 
 func (t *Tail) printStopping() {
 	if !t.Options.OnlyLogLines {
-		r := color.New(color.FgHiRed, color.Bold).SprintFunc()
+		r := colorutil.New(color.FgHiRed, color.Bold).SprintFunc()
 		p := t.podColor.SprintFunc()
 		c := t.containerColor.SprintFunc()
 		if t.Options.Namespace {
