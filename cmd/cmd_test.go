@@ -57,6 +57,62 @@ func TestSternCommand(t *testing.T) {
 	}
 }
 
+func TestColorModesWithNoColor(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		noColor string
+		mode    string
+		ansi    bool
+	}{
+		{"auto without NO_COLOR", "", "auto", false},
+		{"always without NO_COLOR", "", "always", true},
+		{"auto with NO_COLOR", "1", "auto", false},
+		{"always with NO_COLOR", "1", "always", true},
+		{"never with NO_COLOR", "1", "never", false},
+	} {
+		for _, output := range []struct {
+			name string
+			args []string
+		}{
+			{"template", []string{"--template", `{{colorCustom .Message 31}}`}},
+			{"highlight", []string{"--output=raw", "--highlight=error"}},
+		} {
+			t.Run(tt.name+"/"+output.name, func(t *testing.T) {
+				t.Setenv("NO_COLOR", tt.noColor)
+				oldNoColor := color.NoColor
+				defer func() { color.NoColor = oldNoColor }()
+				color.NoColor = tt.mode != "always"
+
+				input, err := os.CreateTemp(t.TempDir(), "stern-stdin")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := input.WriteString("error message\n"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := input.Seek(0, 0); err != nil {
+					t.Fatal(err)
+				}
+				oldStdin := os.Stdin
+				os.Stdin = input
+				t.Cleanup(func() { os.Stdin = oldStdin; _ = input.Close() })
+				streams, _, out, _ := genericclioptions.NewTestIOStreams()
+				cmd, err := NewSternCmd(streams)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd.SetArgs(append([]string{"--stdin", "--color=" + tt.mode}, output.args...))
+				if err := cmd.Execute(); err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(out.String(), "\x1b["); got != tt.ansi {
+					t.Fatalf("ANSI output = %v, want %v: %q", got, tt.ansi, out.String())
+				}
+			})
+		}
+	}
+}
+
 func TestSternCommandConfigBeforeComplete(t *testing.T) {
 	t.Setenv("STERNCONFIG", "")
 	if err := os.Unsetenv("STERNCONFIG"); err != nil {

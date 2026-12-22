@@ -32,6 +32,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	colorutil "github.com/stern/stern/internal/color"
 	"github.com/stern/stern/stern"
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/fields"
@@ -302,6 +303,7 @@ func (o *options) sternConfig() (*stern.Config, error) {
 	default:
 		return nil, errors.New("color should be one of 'always', 'never', or 'auto'")
 	}
+	stern.SetColorMode(o.color)
 
 	template, err := o.generateTemplate()
 	if err != nil {
@@ -686,39 +688,39 @@ func (o *options) generateTemplate() (*template.Template, error) {
 			return color.SprintFunc()(text)
 		},
 		"colorCustom": func(text string, args ...color.Attribute) string {
-			return color.New(args...).SprintFunc()(text)
+			return colorutil.New(args...).SprintFunc()(text)
 		},
-		"colorBlack":   color.BlackString,
-		"colorRed":     color.RedString,
-		"colorGreen":   color.GreenString,
-		"colorYellow":  color.YellowString,
-		"colorBlue":    color.BlueString,
-		"colorMagenta": color.MagentaString,
-		"colorCyan":    color.CyanString,
-		"colorWhite":   color.WhiteString,
+		"colorBlack":   func(text string) string { return colorutil.New(color.FgBlack).Sprint(text) },
+		"colorRed":     func(text string) string { return colorutil.New(color.FgRed).Sprint(text) },
+		"colorGreen":   func(text string) string { return colorutil.New(color.FgGreen).Sprint(text) },
+		"colorYellow":  func(text string) string { return colorutil.New(color.FgYellow).Sprint(text) },
+		"colorBlue":    func(text string) string { return colorutil.New(color.FgBlue).Sprint(text) },
+		"colorMagenta": func(text string) string { return colorutil.New(color.FgMagenta).Sprint(text) },
+		"colorCyan":    func(text string) string { return colorutil.New(color.FgCyan).Sprint(text) },
+		"colorWhite":   func(text string) string { return colorutil.New(color.FgWhite).Sprint(text) },
 		"levelColor": func(value any) string {
 			switch level := value.(type) {
 			case string:
 				var levelColor *color.Color
 				switch strings.ToLower(level) {
 				case "debug":
-					levelColor = color.New(color.FgMagenta)
+					levelColor = colorutil.New(color.FgMagenta)
 				case "info":
-					levelColor = color.New(color.FgBlue)
+					levelColor = colorutil.New(color.FgBlue)
 				case "warn":
-					levelColor = color.New(color.FgYellow)
+					levelColor = colorutil.New(color.FgYellow)
 				case "warning":
-					levelColor = color.New(color.FgYellow)
+					levelColor = colorutil.New(color.FgYellow)
 				case "error":
-					levelColor = color.New(color.FgRed)
+					levelColor = colorutil.New(color.FgRed)
 				case "dpanic":
-					levelColor = color.New(color.FgRed)
+					levelColor = colorutil.New(color.FgRed)
 				case "panic":
-					levelColor = color.New(color.FgRed)
+					levelColor = colorutil.New(color.FgRed)
 				case "fatal":
-					levelColor = color.New(color.FgCyan)
+					levelColor = colorutil.New(color.FgCyan)
 				case "critical":
-					levelColor = color.New(color.FgCyan)
+					levelColor = colorutil.New(color.FgCyan)
 				default:
 					return level
 				}
@@ -748,15 +750,15 @@ func (o *options) generateTemplate() (*template.Template, error) {
 			var levelColor *color.Color
 			switch {
 			case lv < 30:
-				levelColor = color.New(color.FgMagenta)
+				levelColor = colorutil.New(color.FgMagenta)
 			case lv < 40:
-				levelColor = color.New(color.FgBlue)
+				levelColor = colorutil.New(color.FgBlue)
 			case lv < 50:
-				levelColor = color.New(color.FgYellow)
+				levelColor = colorutil.New(color.FgYellow)
 			case lv < 60:
-				levelColor = color.New(color.FgRed)
+				levelColor = colorutil.New(color.FgRed)
 			case lv < 100:
-				levelColor = color.New(color.FgCyan)
+				levelColor = colorutil.New(color.FgCyan)
 			default:
 				return strconv.FormatInt(lv, 10)
 			}

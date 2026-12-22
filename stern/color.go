@@ -7,17 +7,18 @@ import (
 	"sync"
 
 	"github.com/fatih/color"
+	colorutil "github.com/stern/stern/internal/color"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 )
 
 var colorList = [][2]*color.Color{
-	{color.New(color.FgHiCyan), color.New(color.FgCyan)},
-	{color.New(color.FgHiGreen), color.New(color.FgGreen)},
-	{color.New(color.FgHiMagenta), color.New(color.FgMagenta)},
-	{color.New(color.FgHiYellow), color.New(color.FgYellow)},
-	{color.New(color.FgHiBlue), color.New(color.FgBlue)},
-	{color.New(color.FgHiRed), color.New(color.FgRed)},
+	{colorutil.New(color.FgHiCyan), colorutil.New(color.FgCyan)},
+	{colorutil.New(color.FgHiGreen), colorutil.New(color.FgGreen)},
+	{colorutil.New(color.FgHiMagenta), colorutil.New(color.FgMagenta)},
+	{colorutil.New(color.FgHiYellow), colorutil.New(color.FgYellow)},
+	{colorutil.New(color.FgHiBlue), colorutil.New(color.FgBlue)},
+	{colorutil.New(color.FgHiRed), colorutil.New(color.FgRed)},
 }
 
 // colorPicker assigns colors to pods so that pods created by the same
@@ -93,6 +94,27 @@ func colorGroupKey(pod *corev1.Pod) string {
 	return pod.Namespace + "/" + group
 }
 
+// SetColorMode applies the CLI color mode to all stern-managed colors.
+func SetColorMode(mode string) {
+	colorutil.SetMode(mode)
+	for _, pair := range colorList {
+		for _, c := range pair {
+			switch mode {
+			case "always":
+				c.EnableColor()
+			case "never":
+				c.DisableColor()
+			default:
+				if color.NoColor {
+					c.DisableColor()
+				} else {
+					c.EnableColor()
+				}
+			}
+		}
+	}
+}
+
 func SetColorList(podColors, containerColors []string) error {
 	colors, err := parseColors(podColors, containerColors)
 	if err != nil {
@@ -146,5 +168,5 @@ func sgrSequenceToColor(s string) (*color.Color, error) {
 		}
 		attrs = append(attrs, color.Attribute(attr))
 	}
-	return color.New(attrs...), nil
+	return colorutil.New(attrs...), nil
 }
