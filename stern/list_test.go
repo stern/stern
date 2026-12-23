@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 )
 
 func TestListMultipleNamespaces(t *testing.T) {
@@ -48,5 +50,20 @@ func TestListMultipleNamespaces(t *testing.T) {
 				t.Errorf("expected %q to map to the label key, but got %q", key, labels[key])
 			}
 		}
+	}
+}
+
+func TestListReturnsError(t *testing.T) {
+	client := fake.NewSimpleClientset()
+	client.PrependReactor("list", "pods", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		if action.GetNamespace() != "ns1" {
+			return false, nil, nil
+		}
+		return true, nil, apierrors.NewForbidden(corev1.Resource("pods"), "", nil)
+	})
+
+	_, err := List(context.Background(), client, &Config{Namespaces: []string{"ns0", "ns1"}})
+	if !apierrors.IsForbidden(err) {
+		t.Errorf("expected a forbidden error, but got %v", err)
 	}
 }
