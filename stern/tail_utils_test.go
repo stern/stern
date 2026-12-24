@@ -395,3 +395,27 @@ func TestHighlightMatchedStringKeepsIncludeBackingArray(t *testing.T) {
 		t.Errorf("expected the spare capacity of Include to be left alone, but it holds %v", got)
 	}
 }
+
+func TestTrimLineBreak(t *testing.T) {
+	tests := []struct {
+		name     string
+		line     string
+		expected string
+	}{
+		{"LF", "log message\n", "log message"},
+		{"CRLF", "log message\r\n", "log message"},
+		{"no line break", "log message", "log message"},
+		{"CR at the end of the last line", "log message\r", "log message"},
+		{"only one CR is removed", "log message\r\r\n", "log message\r"},
+		{"CR in the middle is kept", "progress 50%\rprogress 100%\n", "progress 50%\rprogress 100%"},
+		{"empty line", "\r\n", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if actual := trimLineBreak(tt.line); actual != tt.expected {
+				t.Errorf("expected %q, but got %q", tt.expected, actual)
+			}
+		})
+	}
+}
