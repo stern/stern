@@ -23,10 +23,14 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 	fakerest "k8s.io/client-go/rest/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestRetrieveLabelsFromResource(t *testing.T) {
@@ -511,6 +515,113 @@ func TestTailTargetAfterEndedStream(t *testing.T) {
 			}
 			if out.String() != tt.expected {
 				t.Errorf("expected output %q, but got %q", tt.expected, out.String())
+			}
+		})
+	}
+}
+
+type logsClient struct {
+	kubernetes.Interface
+	server *logServer
+}
+
+func (c logsClient) CoreV1() corev1client.CoreV1Interface {
+	return logsCoreV1{CoreV1Interface: c.Interface.CoreV1(), server: c.server}
+}
+
+func TestRunPodRejoinsSelector(t *testing.T) {
+	genPod := func(container, containerID string) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: container, Namespace: "ns", UID: "uid-" + types.UID(container), ResourceVersion: "1"},
+			Status: corev1.PodStatus{
+				ContainerStatuses: []corev1.ContainerStatus{{
+					Name:        container,
+					ContainerID: containerID,
+					State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+				}},
+			},
+		}
+	}
+
+	tests := []struct {
+		name        string
+		containerID string   // the ID of container "a" when its pod comes back
+		expected    []string // the containers of the log requests
+	}{
+		{"same container", "containerd://1", []string{"a", "b"}},
+		{"restarted container", "containerd://2", []string{"a", "a", "b"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requested := make(chan struct{}, len(tt.expected))
+			server := &logServer{t: t}
+			for range tt.expected {
+				server.responses = append(server.responses, openLogs("", func() { requested <- struct{}{} }))
+			}
+			waitForRequest := func() {
+				select {
+				case <-requested:
+				case <-time.After(5 * time.Second):
+					t.Fatal("no log request")
+				}
+			}
+
+			watcher := watch.NewFake()
+			client := fake.NewSimpleClientset()
+			client.PrependWatchReactor("pods", k8stesting.DefaultWatchReactor(watcher, nil))
+			config := &Config{
+				Namespaces:      []string{"ns"},
+				PodQuery:        regexp.MustCompile(""),
+				ContainerQuery:  regexp.MustCompile(".*"),
+				ContainerStates: []ContainerState{ALL_STATES},
+				Location:        time.UTC,
+				LabelSelector:   labels.Everything(),
+				FieldSelector:   fields.Everything(),
+				Template:        template.Must(template.New("").Parse("{{.Message}}\n")),
+				Follow:          true,
+				// a second tail of the same container exceeds the limit
+				MaxLogRequests: len(tt.expected),
+				OnlyLogLines:   true,
+				Out:            io.Discard,
+				ErrOut:         io.Discard,
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- Run(ctx, logsClient{Interface: client, server: server}, config) }()
+
+			watcher.Add(genPod("a", "containerd://1"))
+			waitForRequest()
+			// a watch with a selector reports a pod that stops matching as deleted
+			watcher.Delete(genPod("a", "containerd://1"))
+			watcher.Add(genPod("a", tt.containerID))
+			// events are handled in order, so the events of "a" are done once "b" is tailed
+			watcher.Add(genPod("b", "containerd://3"))
+			for range tt.expected[1:] {
+				select {
+				case <-requested:
+				case err := <-done:
+					t.Fatalf("Run returned: %v", err)
+				case <-time.After(5 * time.Second):
+					t.Fatal("no log request")
+				}
+			}
+			cancel()
+			if err := <-done; err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			server.mu.Lock()
+			defer server.mu.Unlock()
+			var actual []string
+			for _, opts := range server.requests {
+				actual = append(actual, opts.Container)
+			}
+			sort.Strings(actual)
+			if !reflect.DeepEqual(actual, tt.expected) {
+				t.Errorf("expected log requests for %v, but got %v", tt.expected, actual)
 			}
 		})
 	}
