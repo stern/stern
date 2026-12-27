@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -65,6 +66,52 @@ func TestToTimeE(t *testing.T) {
 				t.Errorf("expected %v, but actual %v", tt.expected, tm.UTC())
 			}
 		})
+	}
+}
+
+func TestLoadLocation(t *testing.T) {
+	for _, name := range []string{"", "UTC", "Local", "America/New_York", "Europe/Paris"} {
+		want, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := loadLocation(name)
+		if err != nil {
+			t.Fatalf("%q: unexpected error: %v", name, err)
+		}
+		if first.String() != want.String() {
+			t.Errorf("%q: expected %v, but got %v", name, want, first)
+		}
+		// time.LoadLocation returns a new pointer each time it reads a zone file.
+		if second, _ := loadLocation(name); second != first {
+			t.Errorf("%q: expected the loaded location to be reused", name)
+		}
+	}
+
+	for range 2 {
+		if loc, err := loadLocation("No/Such_Zone"); err == nil {
+			t.Errorf("expected an error, but got %v", loc)
+		}
+	}
+}
+
+func TestLoadLocationLimit(t *testing.T) {
+	saved := locations
+	t.Cleanup(func() { locations = saved })
+	locations = map[string]*time.Location{}
+	for i := range maxLocations {
+		locations[strconv.Itoa(i)] = time.UTC
+	}
+
+	loc, err := loadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc.String() != "Europe/Paris" {
+		t.Errorf("expected Europe/Paris, but got %v", loc)
+	}
+	if len(locations) != maxLocations {
+		t.Errorf("expected %d locations, but got %d", maxLocations, len(locations))
 	}
 }
 

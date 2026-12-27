@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cast"
@@ -68,6 +69,37 @@ func parseUnixTimeNanoString(num string) (time.Time, bool) {
 		nsec = -nsec
 	}
 	return time.Unix(sec, nsec), true
+}
+
+// maxLocations limits the cache in loadLocation, because a template can take
+// the time zone name from the log message.
+const maxLocations = 100
+
+var (
+	locationsMu sync.RWMutex
+	locations   = map[string]*time.Location{}
+)
+
+// loadLocation is time.LoadLocation with a cache. time.LoadLocation reads and
+// parses the time zone file on every call, and templates call this for every
+// log line, from the goroutines of all tails.
+func loadLocation(name string) (*time.Location, error) {
+	locationsMu.RLock()
+	loc, ok := locations[name]
+	locationsMu.RUnlock()
+	if ok {
+		return loc, nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, err
+	}
+	locationsMu.Lock()
+	defer locationsMu.Unlock()
+	if len(locations) < maxLocations {
+		locations[name] = loc
+	}
+	return loc, nil
 }
 
 // expandHomeDir expands a leading "~" in path to the current user's home directory.

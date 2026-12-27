@@ -675,7 +675,7 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				tz = optionalTZ[0]
 			}
 
-			loc, loadErr := time.LoadLocation(tz)
+			loc, loadErr := loadLocation(tz)
 			if loadErr != nil {
 				return "", loadErr
 			}
