@@ -19,11 +19,11 @@ import (
 	"os"
 
 	"github.com/stern/stern/cmd"
-	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
 )
 
 func main() {
-	streams := genericclioptions.IOStreams{Out: os.Stdout, ErrOut: os.Stderr}
+	streams := genericiooptions.IOStreams{Out: os.Stdout, ErrOut: os.Stderr}
 	stern, err := cmd.NewSternCmd(streams)
 	if err != nil {
 		log.Fatal(err)

@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/stern/stern/stern"
-	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
 )
 
 func TestStartPager(t *testing.T) {
-	streams, _, out, _ := genericclioptions.NewTestIOStreams()
+	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	o := NewOptions(streams)
 	o.pager = "cat"
 
@@ -41,7 +41,7 @@ func TestStartPager(t *testing.T) {
 }
 
 func TestStartPagerCancelsContextWhenPagerExits(t *testing.T) {
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 	o := NewOptions(streams)
 	// "true" exits immediately without reading its stdin
 	o.pager = "true"
@@ -76,7 +76,7 @@ func TestStartPagerError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			streams := genericclioptions.NewTestIOStreamsDiscard()
+			streams := genericiooptions.NewTestIOStreamsDiscard()
 			o := NewOptions(streams)
 			o.pager = tt.pager
 
@@ -124,7 +124,7 @@ func TestPagerEnviron(t *testing.T) {
 }
 
 func TestIsTerminal(t *testing.T) {
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 	if isTerminal(streams.Out) {
 		t.Error("expected false for a non-file writer")
 	}
