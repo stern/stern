@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"text/template"
 	"time"
 
@@ -589,6 +590,9 @@ func (o *options) generateTemplate() (*template.Template, error) {
 		t += "\n"
 	}
 
+	// time.LoadLocation reads the zone file on every call, so keep the last one.
+	var lastLoc atomic.Pointer[time.Location]
+
 	funs := map[string]interface{}{
 		"json": func(in interface{}) (string, error) {
 			return encodeJSON(in, false)
@@ -675,9 +679,13 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				tz = optionalTZ[0]
 			}
 
-			loc, loadErr := loadLocation(tz)
-			if loadErr != nil {
-				return "", loadErr
+			loc := lastLoc.Load()
+			if loc == nil || loc.String() != tz {
+				var loadErr error
+				if loc, loadErr = time.LoadLocation(tz); loadErr != nil {
+					return "", loadErr
+				}
+				lastLoc.Store(loc)
 			}
 
 			return t.In(loc).Format(layout), nil
