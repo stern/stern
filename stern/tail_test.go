@@ -506,6 +506,21 @@ func TestConsumeStreamTailTimestamp(t *testing.T) {
 	}
 }
 
+func TestConsumeStreamTailCRLF(t *testing.T) {
+	logLines := "2023-02-13T21:20:30.000000001Z error message\r\n2023-02-13T21:20:31.000000002Z second line\r\n"
+	out := new(bytes.Buffer)
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "my-namespace", Name: "my-pod"}}
+	tmpl := template.Must(template.New("").Parse(`{{printf "%q\n" .Message}}`))
+	tail := NewTail(fake.NewSimpleClientset().CoreV1(), pod, "my-container", tmpl, out, io.Discard,
+		&TailOptions{Include: []*regexp.Regexp{regexp.MustCompile(`message$`)}}, false)
+	if err := tail.ConsumeRequest(context.TODO(), &responseWrapperMock{data: bytes.NewBufferString(logLines)}); err != nil {
+		t.Fatalf("unexpected err %v", err)
+	}
+	if expected := "\"error message\"\n"; out.String() != expected {
+		t.Errorf("expected %q, but actual %q", expected, out.String())
+	}
+}
+
 func TestGetResumeRequestWithUTCOffset(t *testing.T) {
 	tail := NewTail(fake.NewSimpleClientset().CoreV1(), &corev1.Pod{}, "",
 		template.Must(template.New("").Parse(`{{.Message}}`)), io.Discard, io.Discard, &TailOptions{}, false)

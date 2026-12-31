@@ -48,6 +48,40 @@ line 4
 	}
 }
 
+func TestConsumeFileTailCRLF(t *testing.T) {
+	logLines := "error message\r\nsecond line\r\n"
+	tmpl := template.Must(template.New("").Parse(`{{printf "%q\n" .Message}}`))
+
+	tests := []struct {
+		name     string
+		include  []*regexp.Regexp
+		expected string
+	}{
+		{
+			name:     "strips CRLF from message",
+			expected: "\"error message\"\n\"second line\"\n",
+		},
+		{
+			name:     "include anchored with $ matches",
+			include:  []*regexp.Regexp{regexp.MustCompile(`message$`)},
+			expected: "\"error message\"\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := new(bytes.Buffer)
+			tail := NewFileTail(tmpl, nil, out, io.Discard, &TailOptions{Include: tt.include})
+			if err := tail.ConsumeReader(bufio.NewReader(strings.NewReader(logLines))); err != nil {
+				t.Fatalf("unexpected err %v", err)
+			}
+			if out.String() != tt.expected {
+				t.Errorf("expected %q, but actual %q", tt.expected, out.String())
+			}
+		})
+	}
+}
+
 func TestConsumeFileTailTimestamps(t *testing.T) {
 	tmpl := template.Must(template.New("").Parse(`{{if .Timestamp}}{{.Timestamp}} {{end}}{{printf "%s\n" .Message}}`))
 

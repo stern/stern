@@ -45,6 +45,11 @@ type Log struct {
 	ContainerColor *color.Color `json:"-"`
 }
 
+// trimLineEnding removes a trailing LF or CRLF line ending from a log line.
+func trimLineEnding(line []byte) string {
+	return strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+}
+
 type TailOptions struct {
 	Timestamps      bool
 	TimestampFormat string
