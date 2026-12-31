@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"strings"
 	"text/template"
 	"time"
 
@@ -45,7 +44,7 @@ func (t *FileTail) ConsumeReader(reader *bufio.Reader) error {
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) != 0 {
-			t.consumeLine(strings.TrimSuffix(string(line), "\n"))
+			t.consumeLine(trimLineBreak(string(line)))
 		}
 
 		if err != nil {
