@@ -963,8 +963,11 @@ func NewSternCmd(stream genericclioptions.IOStreams) (*cobra.Command, error) {
 				return err
 			}
 
-			if err := o.Complete(args); err != nil {
-				return err
+			// --stdin does not need a kubeconfig, but --prompt lists the pods
+			if !o.stdin || o.prompt {
+				if err := o.Complete(args); err != nil {
+					return err
+				}
 			}
 
 			if err := o.Validate(); err != nil {

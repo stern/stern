@@ -47,7 +47,7 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 		namespaces = []string{""}
 	} else {
 		namespaces = config.Namespaces
-		if len(namespaces) == 0 {
+		if len(namespaces) == 0 && !config.Stdin {
 			return errors.New("no namespace specified")
 		}
 	}
