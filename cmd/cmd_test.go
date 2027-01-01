@@ -57,6 +57,30 @@ func TestSternCommand(t *testing.T) {
 	}
 }
 
+func TestSternCommandStdinIgnoresKubeconfig(t *testing.T) {
+	stdin, err := os.Open("testdata/config-tail1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	oldStdin := os.Stdin
+	os.Stdin = stdin
+	defer func() { os.Stdin = oldStdin }()
+
+	streams, _, out, _ := genericclioptions.NewTestIOStreams()
+	stern, err := NewSternCmd(streams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stern.SetArgs([]string{"--stdin", "--kubeconfig=testdata/kubeconfig.yaml", "--context=nope"})
+	if err := stern.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "tail: 1") {
+		t.Errorf("expected the line from stdin, but got %q", out.String())
+	}
+}
+
 func TestSternCommandConfigBeforeComplete(t *testing.T) {
 	t.Setenv("STERNCONFIG", "")
 	if err := os.Unsetenv("STERNCONFIG"); err != nil {
@@ -760,6 +784,17 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			}(),
 			`2024-01-01T05:00:00`,
 			`Jan 01 2024 05:00 UTC`,
+			false,
+		},
+		{
+			"template-to-timestamp-with-several-timezones",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{ toTimestamp .Message "15:04 MST" "US/Eastern" }}, {{ toTimestamp .Message "15:04 MST" "Asia/Tokyo" }}, {{ toTimestamp .Message "15:04 MST" }}`
+				return o
+			}(),
+			`2024-01-01T05:00:00`,
+			`00:00 EST, 14:00 JST, 05:00 UTC`,
 			false,
 		},
 		{

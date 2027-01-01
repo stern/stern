@@ -64,6 +64,15 @@ type TailOptions struct {
 	reHighlight *regexp.Regexp
 }
 
+// trimLineBreak removes the line break at the end of a line read with
+// ReadBytes('\n'). Like bufio.ScanLines, it also removes a carriage return
+// before the newline, so that lines with Windows (CRLF) line endings do not
+// keep a trailing \r in the message.
+func trimLineBreak(line string) string {
+	line = strings.TrimSuffix(line, "\n")
+	return strings.TrimSuffix(line, "\r")
+}
+
 func (o *TailOptions) IsExclude(msg string) bool {
 	for _, rex := range o.Exclude {
 		if rex.MatchString(msg) {
