@@ -82,7 +82,7 @@ as `kubectl get -o name` prints it (e.g. `deployment.apps/nginx` or `job.batch/m
  `--all-namespaces`, `-A`    | `false`                       | If present, tail across all namespaces. A specific namespace is ignored even if specified with --namespace.
  `--burst`                   | `0`                           | Maximum burst for throttle to the Kubernetes API server. Defaults to 0 (use client-go default). Ignored when --qps=-1.
  `--color`                   | `auto`                        | Force set color output. 'auto':  colorize if tty attached, 'always': always colorize, 'never': never colorize.
- `--completion`              |                               | Output stern command-line completion code for the specified shell. Can be 'bash', 'zsh' or 'fish'.
+ `--completion`              |                               | Output stern command-line completion code for the specified shell. Can be 'bash', 'zsh', 'fish' or 'powershell'.
  `--condition`               |                               | The condition to filter on: [condition-name[=condition-value]. The default condition-value is true. Match is case-insensitive. Currently only supported with --tail=0 or --no-follow.
  `--config`                  | `~/.config/stern/config.yaml` | Path to the stern config file
  `--container`, `-c`         | `.*`                          | Container name when multiple containers in pod. (regular expression)
@@ -430,8 +430,8 @@ stern . --condition=ready=false --tail=0
 
 ## Completion
 
-Stern supports command-line auto completion for bash, zsh or fish. `stern
---completion=(bash|zsh|fish)` outputs the shell completion code which work by being
+Stern supports command-line auto completion for bash, zsh, fish or PowerShell. `stern
+--completion=(bash|zsh|fish|powershell)` outputs the shell completion code which work by being
 evaluated in `.bashrc`, etc for the specified shell. In addition, Stern
 supports dynamic completion for `--namespace`, `--context`, `--node`, a resource query
 in the form `<resource>/<name>`, and flags with pre-defined choices.
@@ -476,6 +476,13 @@ stern --completion=fish | source
 
 # To load completions for each session, execute once:
 stern --completion=fish >~/.config/fish/completions/stern.fish
+```
+
+If you use PowerShell, load the stern PowerShell completion code in your
+PowerShell profile (`$PROFILE`).
+
+```powershell
+stern --completion=powershell | Out-String | Invoke-Expression
 ```
 
 ## Running with container
