@@ -3,20 +3,52 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/stern/stern/stern"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 )
 
+// helperPagerEnv selects what TestHelperPager does when the test binary is
+// started as a pager by helperPager.
+const helperPagerEnv = "STERN_TEST_HELPER_PAGER"
+
+// helperPager returns a pager command that runs this test binary as the
+// pager, so that the tests do not depend on commands such as cat and true,
+// which are not available on Windows. mode is "cat" to copy stdin to stdout,
+// or "exit" to exit immediately without reading stdin.
+func helperPager(t *testing.T, mode string) string {
+	t.Helper()
+	// The pager inherits the environment through pagerEnviron.
+	t.Setenv(helperPagerEnv, mode)
+	// Quote the path, since startPager splits the command with shellquote
+	// and the path contains backslashes on Windows.
+	return shellquote.Join(os.Args[0], "-test.run=^TestHelperPager$")
+}
+
+// TestHelperPager is not a real test. It acts as the pager when the test
+// binary is started by helperPager, and does nothing otherwise.
+func TestHelperPager(t *testing.T) {
+	switch os.Getenv(helperPagerEnv) {
+	case "cat":
+		_, _ = io.Copy(os.Stdout, os.Stdin)
+	case "exit":
+	default:
+		return
+	}
+	os.Exit(0)
+}
+
 func TestStartPager(t *testing.T) {
 	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	o := NewOptions(streams)
-	o.pager = "cat"
+	o.pager = helperPager(t, "cat")
 
 	config := &stern.Config{Out: o.Out, ErrOut: o.ErrOut}
 
@@ -43,8 +75,8 @@ func TestStartPager(t *testing.T) {
 func TestStartPagerCancelsContextWhenPagerExits(t *testing.T) {
 	streams := genericiooptions.NewTestIOStreamsDiscard()
 	o := NewOptions(streams)
-	// "true" exits immediately without reading its stdin
-	o.pager = "true"
+	// The pager exits immediately without reading its stdin
+	o.pager = helperPager(t, "exit")
 
 	config := &stern.Config{Out: o.Out, ErrOut: o.ErrOut}
 
