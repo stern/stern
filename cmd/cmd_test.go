@@ -787,6 +787,17 @@ func TestOptionsGenerateTemplate(t *testing.T) {
 			false,
 		},
 		{
+			"template-to-timestamp-with-several-timezones",
+			func() *options {
+				o := NewOptions(streams)
+				o.template = `{{ toTimestamp .Message "15:04 MST" "US/Eastern" }}, {{ toTimestamp .Message "15:04 MST" "Asia/Tokyo" }}, {{ toTimestamp .Message "15:04 MST" }}`
+				return o
+			}(),
+			`2024-01-01T05:00:00`,
+			`00:00 EST, 14:00 JST, 05:00 UTC`,
+			false,
+		},
+		{
 			"template with specific label",
 			func() *options {
 				o := NewOptions(streams)
