@@ -67,7 +67,7 @@ func TestSternCommandStdinIgnoresKubeconfig(t *testing.T) {
 	os.Stdin = stdin
 	defer func() { os.Stdin = oldStdin }()
 
-	streams, _, out, _ := genericclioptions.NewTestIOStreams()
+	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	stern, err := NewSternCmd(streams)
 	if err != nil {
 		t.Fatal(err)
