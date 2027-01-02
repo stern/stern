@@ -38,6 +38,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -52,7 +53,7 @@ var defaultConfigFilePath = "~/.config/stern/config.yaml"
 
 type options struct {
 	configFlags *genericclioptions.ConfigFlags
-	genericclioptions.IOStreams
+	genericiooptions.IOStreams
 
 	excludePod          []string
 	container           string
@@ -100,7 +101,7 @@ type options struct {
 	clientConfig clientcmd.ClientConfig
 }
 
-func NewOptions(streams genericclioptions.IOStreams) *options {
+func NewOptions(streams genericiooptions.IOStreams) *options {
 	configFlags := genericclioptions.NewConfigFlags(true)
 	// stern has its own namespace flag, so disable the one in configFlags
 	configFlags.Namespace = nil
@@ -931,7 +932,7 @@ func (o *options) generateFieldSelector() (fields.Selector, error) {
 	return fieldSelector, nil
 }
 
-func NewSternCmd(stream genericclioptions.IOStreams) (*cobra.Command, error) {
+func NewSternCmd(stream genericiooptions.IOStreams) (*cobra.Command, error) {
 	o := NewOptions(stream)
 
 	cmd := &cobra.Command{

@@ -15,7 +15,7 @@ import (
 	"github.com/stern/stern/stern"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/utils/ptr"
 )
 
@@ -39,7 +39,7 @@ func TestSternCommand(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			streams, _, out, _ := genericclioptions.NewTestIOStreams()
+			streams, _, out, _ := genericiooptions.NewTestIOStreams()
 			stern, err := NewSternCmd(streams)
 			if err != nil {
 				t.Fatal(err)
@@ -67,7 +67,7 @@ func TestSternCommandStdinIgnoresKubeconfig(t *testing.T) {
 	os.Stdin = stdin
 	defer func() { os.Stdin = oldStdin }()
 
-	streams, _, out, _ := genericclioptions.NewTestIOStreams()
+	streams, _, out, _ := genericiooptions.NewTestIOStreams()
 	stern, err := NewSternCmd(streams)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestSternCommandConfigBeforeComplete(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd, err := NewSternCmd(genericclioptions.NewTestIOStreamsDiscard())
+			cmd, err := NewSternCmd(genericiooptions.NewTestIOStreamsDiscard())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,7 +137,7 @@ func TestOptionsOverrideFlagSetDefaultFromConfigEnv(t *testing.T) {
 	if err := os.Unsetenv("STERNCONFIG"); err != nil {
 		t.Fatal(err)
 	}
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 
 	tests := []struct {
 		name                   string
@@ -191,7 +191,7 @@ func TestOptionsOverrideFlagSetDefaultFromConfigEnv(t *testing.T) {
 }
 
 func TestOptionsValidate(t *testing.T) {
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 
 	tests := []struct {
 		name string
@@ -363,7 +363,7 @@ func TestOptionsValidate(t *testing.T) {
 
 func TestOptionsGenerateTemplate(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 
 	tests := []struct {
 		name      string
@@ -1088,7 +1088,7 @@ func TestOptionsGenerateTemplateFileHomeDir(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+			o := NewOptions(genericiooptions.NewTestIOStreamsDiscard())
 			o.templateFile = tt.templateFile
 
 			tmpl, err := o.generateTemplate()
@@ -1147,7 +1147,7 @@ func TestExtractJSONPart(t *testing.T) {
 }
 
 func TestOptionsSternConfig(t *testing.T) {
-	streams := genericclioptions.NewTestIOStreamsDiscard()
+	streams := genericiooptions.NewTestIOStreamsDiscard()
 
 	local, _ := time.LoadLocation("Local")
 	utc, _ := time.LoadLocation("UTC")
@@ -1601,7 +1601,7 @@ func TestOptionsOverrideFlagSetDefaultFromConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+			o := NewOptions(genericiooptions.NewTestIOStreamsDiscard())
 			fs := pflag.NewFlagSet("", pflag.ExitOnError)
 			o.AddFlags(fs)
 
@@ -1642,7 +1642,7 @@ func TestOptionsOverrideFlagSetDefaultFromConfigNullValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+	o := NewOptions(genericiooptions.NewTestIOStreamsDiscard())
 	fs := pflag.NewFlagSet("", pflag.ExitOnError)
 	o.AddFlags(fs)
 	if err := fs.Parse([]string{"--config=testdata/config-null-values.yaml"}); err != nil {
@@ -1698,7 +1698,7 @@ func TestOptionsOverrideFlagSetDefaultFromConfigArray(t *testing.T) {
 	for _, tt := range tests {
 		tt := tt
 		t.Run(tt.config, func(t *testing.T) {
-			o := NewOptions(genericclioptions.NewTestIOStreamsDiscard())
+			o := NewOptions(genericiooptions.NewTestIOStreamsDiscard())
 			fs := pflag.NewFlagSet("", pflag.ExitOnError)
 			o.AddFlags(fs)
 			if err := fs.Parse([]string{"--config=" + tt.config}); err != nil {
