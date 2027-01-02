@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"text/template"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/cli-runtime/pkg/genericiooptions"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -51,7 +53,7 @@ var defaultConfigFilePath = "~/.config/stern/config.yaml"
 
 type options struct {
 	configFlags *genericclioptions.ConfigFlags
-	genericclioptions.IOStreams
+	genericiooptions.IOStreams
 
 	excludePod          []string
 	container           string
@@ -102,7 +104,7 @@ type options struct {
 	clientConfig clientcmd.ClientConfig
 }
 
-func NewOptions(streams genericclioptions.IOStreams) *options {
+func NewOptions(streams genericiooptions.IOStreams) *options {
 	configFlags := genericclioptions.NewConfigFlags(true)
 	// stern has its own namespace flag, so disable the one in configFlags
 	configFlags.Namespace = nil
@@ -176,6 +178,12 @@ func (o *options) Validate() error {
 	}
 	if o.selector != "" && o.resource != "" {
 		return errors.New("--selector and the <resource>/<name> query cannot be set at the same time")
+	}
+	// The log API takes sinceSeconds in whole seconds and rejects values
+	// below 1, which makes every tail fail and retry forever. Like kubectl
+	// logs, --since=0s sets no time limit.
+	if !o.stdin && (o.since < 0 || (o.since > 0 && o.since < time.Second)) {
+		return errors.New("--since must be 0s or at least 1s")
 	}
 	if o.noFollow && o.tail == 0 {
 		return errors.New("--no-follow cannot be used with --tail=0")
@@ -527,7 +535,7 @@ func (o *options) AddFlags(fs *pflag.FlagSet) {
 	fs.BoolVarP(&o.prompt, "prompt", "p", o.prompt, "Toggle interactive prompt for selecting 'app.kubernetes.io/instance' label values.")
 	fs.StringVarP(&o.selector, "selector", "l", o.selector, "Selector (label query) to filter on. If present, default to \".*\" for the pod-query.")
 	fs.StringVar(&o.fieldSelector, "field-selector", o.fieldSelector, "Selector (field query) to filter on. If present, default to \".*\" for the pod-query.")
-	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h.")
+	fs.DurationVarP(&o.since, "since", "s", o.since, "Return logs newer than a relative duration like 5s, 2m, or 3h. Use 0s to return all logs.")
 	fs.Int64Var(&o.tail, "tail", o.tail, "The number of lines from the end of the logs to show. Defaults to -1, showing all logs.")
 	fs.StringVar(&o.template, "template", o.template, "Template to use for log lines, leave empty to use --output flag.")
 	fs.StringVarP(&o.templateFile, "template-file", "T", o.templateFile, "Path to template to use for log lines, leave empty to use --output flag. It overrides --template option.")
@@ -609,13 +617,12 @@ func (o *options) generateTemplate() (*template.Template, error) {
 		t += "\n"
 	}
 
+	// time.LoadLocation reads the zone file on every call, so keep the last one.
+	var lastLoc atomic.Pointer[time.Location]
+
 	funs := map[string]interface{}{
 		"json": func(in interface{}) (string, error) {
-			b, err := json.Marshal(in)
-			if err != nil {
-				return "", err
-			}
-			return string(b), nil
+			return encodeJSON(in, false)
 		},
 		"tryParseJSON": func(text string) map[string]interface{} {
 			obj, err := decodeJSONObject(text)
@@ -675,17 +682,12 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				return fmt.Sprintf("%v", value)
 			}
 
-			// Encode with an Encoder to keep <, > and & as they are: the
-			// output is for reading, not for embedding in HTML.
-			var buf bytes.Buffer
-			enc := json.NewEncoder(&buf)
-			enc.SetEscapeHTML(false)
-			enc.SetIndent("", "  ")
-			if err := enc.Encode(data); err != nil {
+			s, err := encodeJSON(data, true)
+			if err != nil {
 				return fmt.Sprintf("%v", value)
 			}
 
-			return strings.TrimSuffix(buf.String(), "\n")
+			return s
 		},
 		"toRFC3339Nano": func(ts any) string {
 			return toTime(ts).Format(time.RFC3339Nano)
@@ -704,9 +706,13 @@ func (o *options) generateTemplate() (*template.Template, error) {
 				tz = optionalTZ[0]
 			}
 
-			loc, loadErr := time.LoadLocation(tz)
-			if loadErr != nil {
-				return "", loadErr
+			loc := lastLoc.Load()
+			if loc == nil || loc.String() != tz {
+				var loadErr error
+				if loc, loadErr = time.LoadLocation(tz); loadErr != nil {
+					return "", loadErr
+				}
+				lastLoc.Store(loc)
 			}
 
 			return t.In(loc).Format(layout), nil
@@ -811,7 +817,10 @@ type extJSONLog struct {
 	Message   json.RawMessage `json:"message"`
 }
 
-func encodeExtJSON(v any, pretty bool) (string, error) {
+// encodeJSON encodes v as JSON, indented with two spaces when pretty is true.
+// It uses an Encoder to keep <, > and & as they are: the output goes to a
+// terminal or another program, not into HTML.
+func encodeJSON(v any, pretty bool) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -854,7 +863,7 @@ func marshalExtJSONMessage(in string) (json.RawMessage, error) {
 	if json.Valid([]byte(trimmed)) {
 		return json.RawMessage(trimmed), nil
 	}
-	s, err := encodeExtJSON(trimmed, false)
+	s, err := encodeJSON(trimmed, false)
 	if err != nil {
 		return nil, err
 	}
@@ -868,7 +877,7 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		s, err := encodeExtJSON(msg, pretty)
+		s, err := encodeJSON(msg, pretty)
 		return restoreESC(s), err
 	case stern.Log:
 		msg, err := marshalExtJSONMessage(v.Message)
@@ -886,7 +895,7 @@ func marshalExtJSON(in any, showNamespace, pretty bool) (string, error) {
 			Timestamp: v.Timestamp,
 			Message:   msg,
 		}
-		s, err := encodeExtJSON(out, pretty)
+		s, err := encodeJSON(out, pretty)
 		return restoreESC(s), err
 	default:
 		return "", fmt.Errorf("extjson: unsupported type %T", in)
@@ -949,7 +958,7 @@ func (o *options) generateFieldSelector() (fields.Selector, error) {
 	return fieldSelector, nil
 }
 
-func NewSternCmd(stream genericclioptions.IOStreams) (*cobra.Command, error) {
+func NewSternCmd(stream genericiooptions.IOStreams) (*cobra.Command, error) {
 	o := NewOptions(stream)
 
 	cmd := &cobra.Command{
@@ -981,8 +990,11 @@ func NewSternCmd(stream genericclioptions.IOStreams) (*cobra.Command, error) {
 				return err
 			}
 
-			if err := o.Complete(args); err != nil {
-				return err
+			// --stdin does not need a kubeconfig, but --prompt lists the pods
+			if !o.stdin || o.prompt {
+				if err := o.Complete(args); err != nil {
+					return err
+				}
 			}
 
 			if err := o.Validate(); err != nil {

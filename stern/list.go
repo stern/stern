@@ -18,6 +18,8 @@ import (
 	"context"
 	"sync"
 
+	"golang.org/x/sync/errgroup"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
@@ -38,21 +40,21 @@ func List(ctx context.Context, client kubernetes.Interface, config *Config) (map
 	labels := make(map[string]string)
 	options := metav1.ListOptions{}
 
-	wg := sync.WaitGroup{}
-
-	wg.Add(len(namespaces))
+	var mu sync.Mutex
+	eg, ctx := errgroup.WithContext(ctx)
 
 	// Concurrently iterate through provided namespaces.
 	for _, n := range namespaces {
-		go func(n string) {
-			defer wg.Done()
-
+		eg.Go(func() error {
 			pods, err := client.CoreV1().Pods(n).List(ctx, options)
 			if err != nil {
-				return
+				return err
 			}
 
 			match := "app.kubernetes.io/instance"
+			// The goroutines of all namespaces write to the same map.
+			mu.Lock()
+			defer mu.Unlock()
 			// Iterate through pods in namespace, looking for matching labels.
 			for _, pod := range pods.Items {
 				key := pod.Labels[match]
@@ -63,10 +65,13 @@ func List(ctx context.Context, client kubernetes.Interface, config *Config) (map
 
 				labels[key] = match
 			}
-		}(n)
+			return nil
+		})
 	}
 
-	wg.Wait()
+	if err := eg.Wait(); err != nil {
+		return nil, err
+	}
 
 	return labels, nil
 }

@@ -47,9 +47,15 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 		namespaces = []string{""}
 	} else {
 		namespaces = config.Namespaces
-		if len(namespaces) == 0 {
+		if len(namespaces) == 0 && !config.Stdin {
 			return errors.New("no namespace specified")
 		}
+	}
+
+	var sinceSeconds *int64
+	// A zero --since sets no time limit, as in kubectl logs
+	if config.Since != 0 {
+		sinceSeconds = ptr.To[int64](int64(config.Since.Seconds()))
 	}
 
 	newTailOptions := func() *TailOptions {
@@ -57,7 +63,7 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 			Timestamps:      config.Timestamps,
 			TimestampFormat: config.TimestampFormat,
 			Location:        config.Location,
-			SinceSeconds:    ptr.To[int64](int64(config.Since.Seconds())),
+			SinceSeconds:    sinceSeconds,
 			Exclude:         config.Exclude,
 			Include:         config.Include,
 			BeforeContext:   config.BeforeContext,
@@ -161,6 +167,12 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 					if !ok {
 						return fmt.Errorf("lost watch connection")
 					}
+					// A pod that leaves the selector is reported as deleted, and
+					// as added when it comes back. The tail of its container may
+					// still be running, and a second one would repeat every line.
+					if entry, ok := cancelMap.Load(target.GetID()); ok && entry.(*tailCancel).containerID == target.containerID {
+						continue
+					}
 					numRequests.Add(1)
 					if numRequests.Load() > int64(config.MaxLogRequests) {
 						return fmt.Errorf(
@@ -172,7 +184,7 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 					// A restarted container replaces the entry of the previous
 					// one, whose tail may still be ending. The entry is a pointer
 					// so that the previous tail removes only its own entry.
-					entry := &tailCancel{cancel: cancel}
+					entry := &tailCancel{containerID: target.containerID, cancel: cancel}
 					cancelMap.Store(target.GetID(), entry)
 					go func() {
 						tailTarget(ctx, target, filter, newTail, config.ErrOut)
@@ -194,7 +206,8 @@ func Run(ctx context.Context, client kubernetes.Interface, config *Config) error
 }
 
 type tailCancel struct {
-	cancel context.CancelFunc
+	containerID string
+	cancel      context.CancelFunc
 }
 
 var (

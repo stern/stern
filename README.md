@@ -114,7 +114,7 @@ as `kubectl get -o name` prints it (e.g. `deployment.apps/nginx` or `job.batch/m
  `--qps`                     | `0`                           | Maximum QPS to the Kubernetes API server. Defaults to 0 (use client-go default). Use -1 to disable client-side throttling.
  `--selector`, `-l`          |                               | Selector (label query) to filter on. If present, default to ".*" for the pod-query.
  `--show-hidden-options`     | `false`                       | Print a list of hidden options.
- `--since`, `-s`             | `48h0m0s`                     | Return logs newer than a relative duration like 5s, 2m, or 3h.
+ `--since`, `-s`             | `48h0m0s`                     | Return logs newer than a relative duration like 5s, 2m, or 3h. Use 0s to return all logs.
  `--stdin`                   | `false`                       | Parse logs from stdin. All Kubernetes related flags are ignored when it is set.
  `--tail`                    | `-1`                          | The number of lines from the end of the logs to show. Defaults to -1, showing all logs.
  `--template`                |                               | Template to use for log lines, leave empty to use --output flag.
@@ -199,6 +199,25 @@ functions](https://golang.org/pkg/text/template/#hdr-Functions)):
 | `colorCyan`           | `string`                    | Print text using cyan color                                                                                                                 |
 | `colorWhite`          | `string`                    | Print text using white color                                                                                                                |
 | `colorCustom`         | `string, int [, int]`       | Print text using custom color, i.e. `{{colorCustom "Hi" 3 96}}` will print "Hi" as italic with cyan color                                   |
+
+#### Templates on Windows
+
+The `--template` examples in this README use POSIX shell quoting. On Windows,
+the shell may change the template before stern receives it:
+
+- Windows PowerShell 5.1 removes the double quotes inside the argument, so
+  `'{{.Message}} {{"\n"}}'` arrives as `{{.Message}} {{\n}}` and fails with
+  `unexpected "\\" in command`. Escape the inner double quotes with a backslash
+  instead, e.g. `'{{.Message}} {{\"\n\"}}'`.
+- `cmd.exe` does not treat single quotes as quoting, so the template is split
+  into several arguments.
+
+The following alternatives work regardless of the shell:
+
+- Use Go's builtin `println` to output a newline, as it needs no quotes:
+  `stern --template "{{.Message}}{{println}}" backend`
+- Put the template in a file and pass it with `--template-file`, which keeps the
+  shell out of it entirely.
 
 ### Log level verbosity
 

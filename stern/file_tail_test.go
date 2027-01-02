@@ -167,6 +167,52 @@ func TestSplitLogLineIfTimestamped(t *testing.T) {
 	}
 }
 
+func TestConsumeFileTailCRLF(t *testing.T) {
+	tmpl := template.Must(template.New("").Parse(`{{printf "[%s]\n" .Message}}`))
+
+	tests := []struct {
+		name     string
+		input    string
+		options  *TailOptions
+		expected string
+	}{
+		{
+			name:     "CRLF line endings",
+			input:    "line 1\r\nline 2\r\n",
+			options:  &TailOptions{},
+			expected: "[line 1]\n[line 2]\n",
+		},
+		{
+			name:     "last line without a line break",
+			input:    "line 1\r\nline 2",
+			options:  &TailOptions{},
+			expected: "[line 1]\n[line 2]\n",
+		},
+		{
+			name:  "include anchored at the end of a line",
+			input: "error message\r\ninfo message here\r\n",
+			options: &TailOptions{
+				Include: []*regexp.Regexp{regexp.MustCompile(`message$`)},
+			},
+			expected: "[error message]\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := new(bytes.Buffer)
+			tail := NewFileTail(tmpl, nil, out, io.Discard, tt.options)
+			if err := tail.ConsumeReader(bufio.NewReader(strings.NewReader(tt.input))); err != nil {
+				t.Fatalf("unexpected err %v", err)
+			}
+
+			if out.String() != tt.expected {
+				t.Errorf("expected %q, but got %q", tt.expected, out.String())
+			}
+		})
+	}
+}
+
 func TestConsumeFileTailContext(t *testing.T) {
 	logLines := `2026-08-20T10:00:00.000000001Z INFO line 1
 2026-08-20T10:00:01.000000001Z DEBUG skip
