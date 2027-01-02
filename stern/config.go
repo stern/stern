@@ -38,6 +38,8 @@ type Config struct {
 	ContainerStates       []ContainerState
 	Exclude               []*regexp.Regexp
 	Include               []*regexp.Regexp
+	BeforeContext         int
+	AfterContext          int
 	Highlight             []*regexp.Regexp
 	InitContainers        bool
 	EphemeralContainers   bool
