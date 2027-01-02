@@ -30,7 +30,7 @@ import (
 
 var flagChoices = map[string][]string{
 	"color":           {"always", "never", "auto"},
-	"completion":      {"bash", "zsh", "fish"},
+	"completion":      {"bash", "zsh", "fish", "powershell"},
 	"container-state": {stern.RUNNING, stern.WAITING, stern.TERMINATED, stern.ALL_STATES},
 	"output":          {"default", "raw", "json", "extjson", "ppextjson"},
 	"timestamps":      {"default", "short"},
@@ -46,6 +46,8 @@ func runCompletion(shell string, cmd *cobra.Command, out io.Writer) error {
 		err = runCompletionZsh(cmd, out)
 	case "fish":
 		err = cmd.GenFishCompletion(out, true)
+	case "powershell":
+		err = cmd.GenPowerShellCompletionWithDesc(out)
 	default:
 		err = fmt.Errorf("unsupported shell type: %q", shell)
 	}

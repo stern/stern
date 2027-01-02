@@ -35,6 +35,11 @@ func TestSternCommand(t *testing.T) {
 			[]string{"--completion=bash"},
 			"complete -o default -F __start_stern stern",
 		},
+		{
+			"Output completion code for PowerShell with --completion=powershell",
+			[]string{"--completion=powershell"},
+			"Register-ArgumentCompleter",
+		},
 	}
 
 	for _, tt := range tests {
